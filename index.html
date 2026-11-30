@@ -314,6 +314,8 @@ window.COOKCONTROL_CONFIG = {
   // Módulo de Pagamentos (maquininhas) — identificador único deste restaurante
   // e endereço do backend que fala com as adquirentes.
   empresaId: "iara-beach-hotel-boutique", // ID padrão e obrigatório deste estabelecimento
+  // Endereço público do site da Casa Santerini (ex.: "https://casasanterini.vercel.app"). Só é usado quando o sistema roda em prévia/arquivo local; no site publicado os links usam o próprio endereço automaticamente.
+  siteUrl: "https://casa-santerini-restaurante.vercel.app",
   paymentsApiBase: "https://cookcontrol-pagamentos.vercel.app/api/v1",
   // InfiniteTag da InfinitePay (sem o $). Usada só no Tap to Pay do garçom, para não cobrar na conta errada.
   infinitepayHandle: "SUA_INFINITETAG_SEM_$"
@@ -7693,7 +7695,7 @@ window.ccOrigemSite = function () {
   window._ccOrigemInvalida = !ok;
   /* Em prévia/arquivo local o origin é "null": o QR NUNCA pode levar link sem domínio (o celular lê só "/?role=...").
      Nesse caso usa o domínio oficial de produção. No site publicado (Vercel/domínio próprio) vale sempre o window.location.origin. */
-  return ok ? o : "https://iara-beach-hotel-boutique.vercel.app";
+  return ok ? o : (String((window.COOKCONTROL_CONFIG||{}).siteUrl||"").replace(/\/+$/,"") || "https://casa-santerini-restaurante.vercel.app");
 };
 function ccBloqueiaSeSemSite() {
   window.ccOrigemSite();
@@ -10861,7 +10863,11 @@ function _baseURL() {
   // nunca mais fixo em outro deploy.
   // Sempre o endereço de PRODUÇÃO (mesmo do QR da mesa). Dentro de prévia/iframe
   // (srcdoc), arquivo local ou localhost, origin vira "null" e o link saía "nullsrcdoc?...".
-  return "https://iara-beach-hotel-boutique.vercel.app/";
+  // Casa Santerini: no site publicado, o link é sempre o do próprio site em que o sistema está rodando.
+  var _o = window.location.origin;
+  if (/^https?:\/\//.test(_o) && !/localhost|127\.0\.0\.1/.test(_o)) return _o + (window.location.pathname || "/");
+  var _su = String((window.COOKCONTROL_CONFIG||{}).siteUrl||"").replace(/\/+$/,"");
+  return (_su || "https://casa-santerini-restaurante.vercel.app") + "/";
 }
 
 function getCardapioURLs() {
@@ -15765,7 +15771,7 @@ function _ccInjetarPainelPerfilEQr() {
       wrap.classList.toggle("hidden", !ativo);
       if (ativo) {
         document.getElementById("cc-smartlink-link").textContent =
-          ((/^https?:\/\//.test(window.location.origin) && !/localhost|127\.0\.0\.1/.test(window.location.origin)) ? window.location.origin + window.location.pathname : "https://iara-beach-hotel-boutique.vercel.app/") + "#atendente";
+          ((/^https?:\/\//.test(window.location.origin) && !/localhost|127\.0\.0\.1/.test(window.location.origin)) ? window.location.origin + window.location.pathname : ((String((window.COOKCONTROL_CONFIG||{}).siteUrl||"").replace(/\/+$/,"") || "https://casa-santerini-restaurante.vercel.app") + "/")) + "#atendente";
       }
     }
     const btnCartao = document.getElementById("cc-chamar-garcom-btn");
@@ -17144,7 +17150,7 @@ function _ccDesenharQrAtivacaoAtendente() {
   if (!box || box.dataset.desenhado) return;
   const empresaId = window.COOKCONTROL_EMPRESA_ID_ATIVA || window.COOKCONTROL_CONFIG.empresaId;
   const _oAt = window.location.origin;
-  const _baseAt = (/^https?:\/\//.test(_oAt) && !/localhost|127\.0\.0\.1/.test(_oAt)) ? _oAt + window.location.pathname : "https://iara-beach-hotel-boutique.vercel.app/"; // prévia/iframe: origin "null" quebrava o QR do atendente
+  const _baseAt = (/^https?:\/\//.test(_oAt) && !/localhost|127\.0\.0\.1/.test(_oAt)) ? _oAt + window.location.pathname : ((String((window.COOKCONTROL_CONFIG||{}).siteUrl||"").replace(/\/+$/,"") || "https://casa-santerini-restaurante.vercel.app") + "/"); // prévia/iframe: origin "null" quebrava o QR do atendente
   const linkAtivacao = _baseAt + "?ativar_empresa=" + encodeURIComponent(empresaId || "");
   const linkEl = document.getElementById("cc-link-ativacao");
   if (linkEl) linkEl.textContent = linkAtivacao;
