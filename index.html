@@ -77,7 +77,7 @@ window.ccPagaTapDaMesa = function (n) {
       ['atendente', 'gerente', 'dono', 'admin', 'caixa', 'cozinheiro', 'cozinha', 'balcao', 'motoboy'].indexOf(r) >= 0;
     var mesa = q.get('mesa'), mudou = false;
     var set = function (k, v) { if (q.get(k) !== v) { q.set(k, v); mudou = true; } };
-    if (mesa || flag('cliente')) {
+    if (mesa || flag('cliente') || flag('retirada')) {
       if (!mesa || !equipe) set('role', 'cliente');
     } else if (flag('motoboy') || flag('delivery')) {
       set('role', 'motoboy');
@@ -21963,7 +21963,7 @@ body.cc-modo-cliente:not(.cc-cardapio-full) #cc-cat-nav-wrap #cc-ads-banner{
       var efet = it ? ((typeof window._itemPreco==="function") ? window._itemPreco(it) : it.preco) : 0;
       var texto=String(a.texto||"").replace("{preco}", it ? brl(efet) : "");
       var comPreco = !!(it && a.tipo!=="evento" && m[a.itemId]!=null);
-      var partes=[], s={ titulo:titulo, emoji:a.emoji||TIPOS[a.tipo].icone };
+      var partes=[], s={ titulo:titulo, emoji:a.emoji||TIPOS[a.tipo].icone, tipo:a.tipo, vinc:a.itemId||"" };
 
       if(a.tipo==="promo"){
         s.tag=a.tag||"🔥 Promoção";
@@ -24917,6 +24917,9 @@ var FRASE={bebidas:'Refresque o seu dia',petiscos:'Pra beliscar de frente pro ma
    + vitrine por categoria (entradas, pratos, bebidas, sobremesas) com foto e preço reais do cardápio. */
 function heroSlides(){
   var cfg=(typeof config!=='undefined'&&config)||{},out=[],usados={},A=cfg.totemUsaAvisos===false?[]:((window.CC_ADS&&window.CC_ADS.slides)||[]);
+  /* Promoção / Prato do Dia (Admin → Avisos do Banner, com prato vinculado) giram primeiro no topo */
+  var ehPP=function(x){return !!(x&&x.vinc&&(x.tipo==='promo'||x.tipo==='prato'))};
+  A=A.filter(ehPP).concat(A.filter(function(x){return !ehPP(x)}));
   (cfg.totemPratos||[]).forEach(function(id){var r=achar(id);if(!r||!elegivel(r.i))return;usados[r.i.id]=1;var f=r.i.img;if(!okFoto(f))f='';out.push({tag:'Prato do Dia',tit:r.i.nome,sub:brl(preco(r.i)),desc:r.i.desc||r.i.descricao||r.i.descr||'',foto:f,emoji:r.c.icone,prod:false})});
   (cfg.totemSlides||[]).forEach(function(x){if(!x||x.ativo===false||(!x.tit&&!x.foto))return;out.push({tag:x.tag||'',tit:x.tit||'',sub:x.sub||'',foto:x.foto||'',prod:false})});
   A.forEach(function(x){
@@ -24942,7 +24945,7 @@ function heroSlides(){
 }
 function heroMonta(v){
   var h=$('#tmc-hero',v);if(!h)return;
-  var L=heroSlides(),sig=L.map(function(x){return x.tit+'|'+(x.foto?x.foto.length:0)}).join('~');
+  var L=heroSlides(),sig=L.map(function(x){return x.tit+'|'+(x.tag||'')+'|'+(x.sub||'')+'|'+(x.foto?x.foto.length:0)}).join('~');
   if(!L.length){h.style.display='none';return}
   h.style.display='';if(sig===HSIG&&h.children.length)return;HSIG=sig;
   h.innerHTML=L.map(function(x,k){
@@ -24953,6 +24956,7 @@ function heroMonta(v){
 }
 function heroTick(){
   var v=$('#view-totem-cardapio');if(!visivel(v)||reduz)return;
+  heroMonta(v);   /* pega o que foi cadastrado ou alterado no Admin (só redesenha se mudou) */
   var sl=$$('#tmc-hero .tm-sl',v);if(sl.length<2)return;
   HI=(HI+1)%sl.length;sl.forEach(function(x,k){x.classList.toggle('on',k===HI)});
   $$('#tmc-hero .hd i',v).forEach(function(x,k){x.classList.toggle('on',k===HI)});
@@ -26685,5 +26689,208 @@ html body #ab-clean-home .abch-hero #cc-banner-carrossel{z-index:2}
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",sync); else sync();
   window.addEventListener("load",sync);
   if(!timer) timer=setInterval(avancar,INTERVALO);
+})();
+</script>
+
+<style id="cc-retirada-css">
+body.cc-viagem #cc-ident-input-cliente,body.cc-viagem #cc-ident-input,body.cc-viagem .cc-lbl-mesa,
+body.cc-viagem #cc-cardapio-banner-header label,body.cc-viagem #cc-fab-chamar-garcom,
+body.cc-viagem #cc-chamar-garcom-btn,body.cc-viagem #cc-cliente-pagar-btn{display:none!important}
+body.cc-viagem .popt:not([data-pay="pix"]){display:none!important}
+#cc-chip-viagem{background:#fff7ed;color:#9a3412;border:2px solid #fdba74;border-radius:12px;padding:9px 12px;font:800 .8rem/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center}
+#cc-viagem-ov{display:none;position:fixed;inset:0;z-index:99995;background:rgba(15,35,64,.78);align-items:center;justify-content:center;padding:14px}
+#cc-viagem-ov.on{display:flex}
+#cc-viagem-ov .cc-cx{background:#fff;border-radius:20px;width:100%;max-width:460px;max-height:100%;overflow-y:auto;padding:20px;color:#0f2340;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#cc-viagem-ov h2{margin:0 0 10px;font-size:1.25rem;font-weight:900}
+.cc-aviso-viagem{background:#fff7ed;border:2px solid #fb923c;border-radius:12px;padding:12px;font-weight:700;font-size:.88rem;line-height:1.4;color:#7c2d12}
+#cc-viagem-ov label{display:block;margin:14px 0 4px;font-weight:800;font-size:.85rem}
+#cc-viagem-ov input{width:100%;border:2px solid #cbd5e1;border-radius:12px;padding:12px;font:inherit;font-size:1rem}
+#cc-viagem-ov .cc-erro{color:#dc2626;font-weight:800;min-height:1.2em;margin:6px 0}
+#cc-viagem-ov .cc-acoes{display:flex;gap:10px;margin-top:8px}
+#cc-viagem-ov button{flex:1;padding:14px;border:0;border-radius:12px;font:inherit;font-weight:900;cursor:pointer}
+#cc-viagem-ov .cc-voltar{background:#e2e8f0;color:#0f2340}
+#cc-viagem-ov .cc-ok{background:#16a34a;color:#fff}
+</style>
+<script id="cc-retirada-sem-mesa">
+/* PEDIDO SEM MESA (QR geral / ?retirada=1): entra como cliente, mesa bloqueada, só "Retirada / Para Viagem (Sem Mesa)",
+   Pix antecipado e pedido retido até o Pix ser confirmado (ou baixa no Caixa). QR de mesa (?mesa=N): número travado. */
+(function () {
+  "use strict";
+  var VIAGEM = "Viagem";
+  var AVISO = "Pedido exclusivo para viagem (embalado para levar). Não dá direito a ocupar mesa no salão. Para consumir nas mesas, sente-se primeiro e escaneie o QR Code da sua mesa.";
+  var LS_IDS = "cc_viagem_ids";
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function embrulhar(nome, fn) {
+    var o = window[nome];
+    if (typeof o !== "function" || o.__ccViagem) return;
+    var w = function () { return fn(o, this, arguments); };
+    w.__ccViagem = true; window[nome] = w;
+  }
+  function ehViagem(v) { return String(v) === VIAGEM; }
+  function params() { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(""); } }
+  function mesaDaUrl() {
+    try {
+      var q = params().get("mesa");
+      if (!q) { var pm = location.pathname.match(/\/mesa\/(\d+)/); q = pm ? pm[1] : ""; }
+      q = String(q).trim();
+      return /^\d{1,3}$/.test(q) && parseInt(q, 10) > 0 ? String(parseInt(q, 10)) : "";
+    } catch (e) { return ""; }
+  }
+  function papel() { try { return window.SirAccess && SirAccess.getRole ? SirAccess.getRole() : null; } catch (e) { return null; } }
+  function modo() {
+    if (window.CC_CARDAPIO_DONO_PREVIEW === true) return null;
+    if (papel() !== "cliente") return null;
+    var p = params();
+    if (p.get("view") === "delivery" || p.get("totem")) return null;
+    return mesaDaUrl() ? "travada" : "viagem";
+  }
+
+  /* "Viagem" não é mesa: nunca vai para mapa, GPS ou status de mesa; sempre exige Pix antecipado */
+  function protegerMesaViagem() {
+    embrulhar("ccRequerPrePago", function (o, ctx, a) { return ehViagem(a[0]) ? true : o.apply(ctx, a); });
+    ["ccSetMesaStatus", "ccGravarSinalConfirmacaoMesa", "ccGravarGeoMesa", "ccCapturarGeoMesa"].forEach(function (n) {
+      embrulhar(n, function (o, ctx, a) { if (ehViagem(a[0])) return; return o.apply(ctx, a); });
+    });
+  }
+
+  /* pedido de viagem sem Pix confirmado fica RETIDO: não entra na fila da cozinha até o caixa confirmar */
+  function ids() { try { return JSON.parse(localStorage.getItem(LS_IDS) || "[]"); } catch (e) { return []; } }
+  function guardarId(id) { try { var l = ids(); if (l.indexOf(id) < 0) l.push(id); localStorage.setItem(LS_IDS, JSON.stringify(l.slice(-60))); } catch (e) {} }
+  function protegerListas() {
+    embrulhar("ccContaAtualMesa", function (o, ctx, a) {   // o cliente de viagem só vê os pedidos feitos neste aparelho
+      var r = o.apply(ctx, a);
+      return ehViagem(a[0]) ? r.filter(function (h) { return ids().indexOf(h.id) >= 0; }) : r;
+    });
+    embrulhar("syncHistoricoCozinha", function (o, ctx, a) {
+      var todos = historico.slice();
+      historico.splice(0, historico.length, ...todos.filter(function (h) { return !(ehViagem(h.mesa) && h.status === "aguardando_pagamento"); }));
+      try { return o.apply(ctx, a); } finally { historico.splice(0, historico.length, ...todos); }
+    });
+  }
+
+  /* tela "Seu Pedido": sem mesa, rótulo e aviso próprios */
+  function protegerModal() {
+    embrulhar("renderModal", function (o, ctx, a) {
+      var r = o.apply(ctx, a);
+      try {
+        if (modo() === "viagem") {
+          var ml = document.getElementById("m-mesa-lbl");
+          if (ml) ml.textContent = "🥡 Retirada / Para Viagem (Sem Mesa) · " + ((typeof config !== "undefined" && config && config.nome) || "");
+          var box = document.getElementById("cc-modal-viagem"), sc = document.querySelector(".mscroll");
+          if (!box && sc) {
+            box = document.createElement("div"); box.id = "cc-modal-viagem"; box.className = "cc-aviso-viagem"; box.style.marginBottom = "12px";
+            box.innerHTML = "<b>🥡 Retirada / Para Viagem (Sem Mesa)</b><br>" + esc(AVISO) +
+              "<br><b>💸 Pagamento antecipado via Pix: o pedido só vai para a cozinha depois que o Pix for confirmado.</b>";
+            sc.insertBefore(box, sc.firstChild);
+          }
+        }
+      } catch (e) {}
+      return r;
+    });
+  }
+
+  /* aviso + nome antes de enviar */
+  function pedirConfirmacao() {
+    try { if (typeof cartCount === "function" && !cartCount()) return; } catch (e) {}
+    var ov = document.getElementById("cc-viagem-ov");
+    if (!ov) {
+      ov = document.createElement("div"); ov.id = "cc-viagem-ov";
+      ov.innerHTML = '<div class="cc-cx"><h2>🥡 Pedido para viagem</h2><div class="cc-aviso-viagem">' + esc(AVISO) +
+        '</div><p style="margin:10px 0 0;font-weight:800;font-size:.85rem">💸 Pagamento antecipado via Pix: o pedido só vai para a cozinha depois que o Pix for confirmado.</p><label for="cc-viagem-nome">Seu nome *</label><input type="text" id="cc-viagem-nome" maxlength="30" autocomplete="off" placeholder="Ex: Carlos">' +
+        '<div class="cc-erro" id="cc-viagem-erro" role="alert"></div><div class="cc-acoes"><button type="button" class="cc-voltar" id="cc-viagem-voltar">Voltar</button>' +
+        '<button type="button" class="cc-ok" id="cc-viagem-ok">Confirmar pedido para viagem</button></div></div>';
+      document.body.appendChild(ov);
+      document.getElementById("cc-viagem-voltar").onclick = function () { ov.classList.remove("on"); };
+      document.getElementById("cc-viagem-ok").onclick = function () {
+        var nome = document.getElementById("cc-viagem-nome").value.trim();
+        if (!nome) { document.getElementById("cc-viagem-erro").textContent = "Informe seu nome para a retirada."; document.getElementById("cc-viagem-nome").focus(); return; }
+        ov.classList.remove("on");
+        var inp = document.getElementById("cc-nome-cliente"); if (inp) inp.value = nome;
+        try { salvar("cc_ultimo_nome_cliente", nome); } catch (e) {}
+        window.__ccViagemOk = true;
+        window.enviarPedido();
+      };
+    }
+    var n = document.getElementById("cc-viagem-nome"), ult = ""; try { ult = carregar("cc_ultimo_nome_cliente", "") || ""; } catch (e) {}
+    if (!n.value) n.value = ult;
+    document.getElementById("cc-viagem-erro").textContent = "";
+    ov.classList.add("on");
+    setTimeout(function () { n.focus(); }, 50);
+  }
+  /* comprovante: troca "Mesa: Viagem" e acrescenta o aviso */
+  function acompanharEnvio(jaExistiam) {
+    var t0 = Date.now();
+    (function esperar() {
+      var novo = historico.find(function (h) { return !jaExistiam[h.id] && ehViagem(h.mesa); });
+      if (novo) {
+        guardarId(novo.id);
+        var st = document.getElementById("s-text");
+        if (st) st.textContent = st.textContent.replace(/Mesa:\s*Viagem/, "Tipo: Retirada / Para Viagem (Sem Mesa)") + "\n\n🥡 " + AVISO;
+        try { if (typeof ccRenderPedidosCliente === "function") ccRenderPedidosCliente(); } catch (e) {}
+        return;
+      }
+      if (Date.now() - t0 < 20000) setTimeout(esperar, 200);
+    })();
+  }
+  function protegerEnvio() {
+    embrulhar("enviarPedido", function (o, ctx, a) {
+      var m = modo();
+      if (m === "viagem") {
+        if (!window.__ccViagemOk) { pedirConfirmacao(); return; }
+        window.__ccViagemOk = false;
+        S.mesa = VIAGEM; window.ccIdentificacao = VIAGEM; S.pag = "pix";
+        var ja = {}; historico.forEach(function (h) { ja[h.id] = 1; });
+        var r = o.apply(ctx, a);
+        acompanharEnvio(ja);
+        return r;
+      }
+      if (m === "travada") {
+        var n = parseInt(mesaDaUrl(), 10);
+        try { S.mesa = n; window.ccIdentificacao = String(n); } catch (e) {}
+      }
+      return o.apply(ctx, a);
+    });
+  }
+
+  /* QR da mesa: número travado */
+  function travar() {
+    var n = mesaDaUrl(); if (!n) return;
+    ["cc-ident-input-cliente", "cc-ident-input"].forEach(function (id) {
+      var el = document.getElementById(id); if (!el) return;
+      if (el.value !== n) el.value = n;
+      el.readOnly = true; el.setAttribute("aria-readonly", "true"); el.title = "Mesa definida pelo QR Code da mesa";
+    });
+    try {
+      var num = parseInt(n, 10);
+      if (typeof S !== "undefined" && S && S.mesa !== num) {
+        if (typeof window.ccDefinirIdentificacao === "function") window.ccDefinirIdentificacao(n); else S.mesa = num;
+      }
+    } catch (e) {}
+  }
+  /* QR geral / retirada: sem mesa */
+  function viagemAtiva() {
+    try { localStorage.removeItem("wl_mesa_atual_cliente"); } catch (e) {}   // mesa de outro QR não vaza para o pedido de viagem
+    var slot = document.getElementById("cc-slot-mesa-cliente");
+    if (slot && !document.getElementById("cc-chip-viagem")) {
+      var c = document.createElement("div"); c.id = "cc-chip-viagem"; c.textContent = "🥡 Pedido exclusivo para viagem (sem mesa)";
+      slot.appendChild(c);
+    }
+    try {
+      if (typeof S !== "undefined" && S && S.mesa !== VIAGEM) S.mesa = VIAGEM;
+      if (window.ccIdentificacao !== VIAGEM) { window.ccIdentificacao = VIAGEM; if (typeof window.ccAplicarIdentificacao === "function") window.ccAplicarIdentificacao(); }
+    } catch (e) {}
+  }
+  function aplicar() {
+    protegerMesaViagem(); protegerListas(); protegerModal(); protegerEnvio();
+    var b = document.body; if (!b) return;
+    var m = modo();
+    b.classList.toggle("cc-viagem", m === "viagem");
+    if (m === "travada") travar();
+    if (m === "viagem") viagemAtiva();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", aplicar); else aplicar();
+  window.addEventListener("load", aplicar);
+  window.addEventListener("sir:role_ready", aplicar);
+  setInterval(aplicar, 700);
 })();
 </script>
