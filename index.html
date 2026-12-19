@@ -1818,6 +1818,7 @@ body.cc-modo-cliente #conteudo-secao-mesa{padding-bottom:110px!important}
 </div>
 <!-- ABA: FECHAMENTO / PAGAMENTO (Pix) -->
 <div class="cc-cli-painel" id="cc-painel-fechamento" style="display: none;">
+<button type="button" class="cc-fech-voltar" onclick="alternarOpcaoMesa('cardapio')">← Voltar ao Cardápio</button>
 <h2 class="serif text-lg mb-3" style="color:#0f2340">Fechamento / Pagamento</h2>
 <div class="cc-fase-strip" id="cc-fechamento-fase"></div>
 <div class="mb-4" id="cc-fechamento-lista"></div>
@@ -1836,6 +1837,7 @@ body.cc-modo-cliente #conteudo-secao-mesa{padding-bottom:110px!important}
 <button class="btn-primary w-full" onclick="ccPedirContaCliente()" id="cc-fechamento-pagar-btn">Fechar e Pagar via Pix</button>
 <p class="hidden text-center text-xs font-bold mt-3" id="cc-fechamento-aguardando" style="color:#b45309">⏳ Aguardando confirmação do pagamento…</p>
 <p class="hidden text-center text-gray-400 text-sm mt-8" id="cc-fechamento-vazia">Nenhum pedido lançado ainda nesta mesa.</p>
+<button type="button" class="cc-fech-voltar cc-fech-voltar-baixo" onclick="alternarOpcaoMesa('cardapio')">← Voltar ao Cardápio e pedir mais</button>
 </div>
 <!-- ABA: PAGAR COMO VIP (CONTA FIADO) -->
 <div class="cc-cli-painel" id="cc-painel-vip" style="display: none;">
@@ -4320,6 +4322,7 @@ render();
 <h2 class="serif text-2xl" style="color:#0f2340">💰 Controle de Caixa</h2>
 <button class="btn-primary text-xs px-4 py-2" onclick="fecharCaixa()">🔒 Fechar Caixa do Dia</button>
 </div>
+<div class="flex justify-end mb-3"><button type="button" class="cc-btn-lib-todas" onclick="ccLiberarTodasMesas()">🧹 Liberar Todas as Mesas</button></div>
 <!-- Resumo hoje -->
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
 <div class="stat-card">
@@ -4780,7 +4783,7 @@ render();
 </div>
 </div>
 <!-- Grid de mesas ativas -->
-<h3 class="font-bold text-xs uppercase tracking-widest text-orange-400 mb-3">📋 Situação das Mesas</h3>
+<div class="flex items-center justify-between flex-wrap gap-2 mb-3"><h3 class="font-bold text-xs uppercase tracking-widest text-orange-400">📋 Situação das Mesas</h3><button type="button" class="cc-btn-lib-todas" onclick="ccLiberarTodasMesas()">🧹 Liberar Todas as Mesas</button></div>
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="at-mesas-grid"></div>
 <p class="text-center text-gray-400 py-8 text-sm hidden" id="at-empty">Nenhuma mesa ativa no momento.</p>
 <div id="at-radar-lista" style="margin-top:10px"></div>
@@ -26892,5 +26895,230 @@ body.cc-viagem .popt:not([data-pay="pix"]){display:none!important}
   window.addEventListener("load", aplicar);
   window.addEventListener("sir:role_ready", aplicar);
   setInterval(aplicar, 700);
+})();
+</script>
+
+<style id="cc-fix-4pontos-teste-segunda">
+/* ═══ 1) FECHAMENTO: abas sempre visíveis + botão Voltar ═══ */
+body.cc-modo-cliente:has(#cc-painel-fechamento.active) #cc-nav-publica{
+  display:grid!important;
+  bottom:19px!important;
+}
+#cc-painel-fechamento.active{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+.cc-fech-voltar{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  width:100%;margin:0 0 12px;padding:11px 14px;
+  background:#fff;color:#0f2340;border:2px solid #0f2340;border-radius:14px;
+  font-weight:900;font-size:.9rem;letter-spacing:.01em;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.cc-fech-voltar:active{transform:scale(.98);background:#f1f5f9}
+.cc-fech-voltar-baixo{margin:14px 0 0}
+
+/* ═══ 2) BANNER: camada escura bem mais leve + movimento suave ═══ */
+body.cc-modo-cliente #cc-topo-banner-btn::after{
+  background:linear-gradient(180deg,rgba(8,20,38,.10) 0%,rgba(8,20,38,0) 45%,rgba(8,20,38,.32) 100%)!important;
+}
+.cc-bn-rot:after{
+  background:linear-gradient(180deg,rgba(8,20,38,0) 0%,rgba(8,20,38,.18) 100%)!important;
+}
+.cc-bn-rot .s.p .f{filter:blur(18px) brightness(.9)!important}
+#cc-cardapio-banner-header > div[style*="rgba(15,35,64,.92)"]{
+  background:linear-gradient(135deg,rgba(15,35,64,.30),rgba(30,58,95,.16))!important;
+}
+@keyframes ccKenBurns{
+  0%  {transform:scale(1)    translate3d(0,0,0)}
+  50% {transform:scale(1.08) translate3d(-1.2%,-1%,0)}
+  100%{transform:scale(1)    translate3d(0,0,0)}
+}
+@keyframes ccKenBurnsSlide{
+  0%  {transform:scale(1)    translate3d(0,0,0)}
+  100%{transform:scale(1.09) translate3d(-1.4%,-1%,0)}
+}
+body.cc-modo-cliente #cc-topo-banner-img,
+#cc-cardapio-banner-img{
+  animation:ccKenBurns 22s ease-in-out infinite;
+  will-change:transform;
+}
+.cc-bn-rot .s.on:not(.p) .f{
+  animation:ccKenBurnsSlide 9s ease-out both;
+  will-change:transform;
+}
+@media (prefers-reduced-motion:reduce){
+  body.cc-modo-cliente #cc-topo-banner-img,
+  #cc-cardapio-banner-img,
+  .cc-bn-rot .s.on:not(.p) .f{animation:none!important}
+}
+
+/* ═══ 4) LIBERAR TODAS AS MESAS ═══ */
+.cc-btn-lib-todas{
+  background:#fff;color:#b91c1c;border:2px solid #dc2626;border-radius:12px;
+  padding:8px 14px;font-weight:900;font-size:.78rem;cursor:pointer;white-space:nowrap;
+}
+.cc-btn-lib-todas:active{transform:scale(.97);background:#fef2f2}
+body.cc-modo-cliente .cc-btn-lib-todas{display:none!important}
+#cc-lib-todas-ov{
+  position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;
+  background:rgba(15,23,42,.72);padding:18px;
+}
+#cc-lib-todas-ov.on{display:flex}
+#cc-lib-todas-ov .cx{
+  background:#fff;border-radius:20px;max-width:420px;width:100%;padding:22px 20px;
+  box-shadow:0 20px 60px rgba(0,0,0,.45);color:#0f172a;
+}
+#cc-lib-todas-ov h2{font-size:1.15rem;font-weight:900;margin:0 0 8px;color:#991b1b}
+#cc-lib-todas-ov p{font-size:.88rem;line-height:1.35;margin:6px 0}
+#cc-lib-todas-ov .ac{display:flex;gap:10px;margin-top:16px}
+#cc-lib-todas-ov .ac button{flex:1;border:0;border-radius:12px;padding:12px 8px;font-weight:900;font-size:.9rem;cursor:pointer}
+#cc-lib-todas-ov .nao{background:#e2e8f0;color:#0f172a}
+#cc-lib-todas-ov .sim{background:#dc2626;color:#fff}
+</style>
+
+<script id="cc-fix-4pontos-teste-segunda-js">
+(function(){
+  "use strict";
+
+  /* ───────────── 1) Fechamento: garante nav + garante que o modo "cardápio em tela cheia" não esconda as abas ───────────── */
+  (function(){
+    function envolver(){
+      if(typeof window.alternarOpcaoMesa!=="function" || window.alternarOpcaoMesa.__ccFechFix) return;
+      var o=window.alternarOpcaoMesa;
+      var w=function(tab){
+        if(tab==="fechamento"){ try{ document.body.classList.remove("cc-cardapio-full"); }catch(e){} }
+        var r=o.apply(this,arguments);
+        if(tab==="fechamento"){ try{ window.scrollTo(0,0); }catch(e){} }
+        return r;
+      };
+      w.__ccFechFix=true;
+      window.alternarOpcaoMesa=w;
+      try{ alternarOpcaoMesa=w; }catch(e){}
+    }
+    envolver();
+    setInterval(envolver,1500);
+  })();
+
+  /* ───────────── 3) Trava contra duplo clique em "Confirmar Pedido" ───────────── */
+  (function(){
+    if(window.__ccTravaPedido) return;
+    var orig=window.enviarPedido;
+    if(typeof orig!=="function") return;
+    window.__ccTravaPedido=true;
+    var travado=false, timer=null, poll=null;
+    function btn(){ return document.getElementById("send-btn"); }
+    function aplicar(on){
+      var b=btn(); if(!b) return;
+      if(on){
+        if(b.dataset.ccHtml===undefined) b.dataset.ccHtml=b.innerHTML;
+        b.disabled=true; b.style.opacity=".6"; b.style.pointerEvents="none";
+        b.textContent="⏳ Enviando pedido…";
+      }else{
+        if(b.dataset.ccHtml!==undefined){ b.innerHTML=b.dataset.ccHtml; delete b.dataset.ccHtml; }
+        b.disabled=false; b.style.opacity=""; b.style.pointerEvents="";
+      }
+    }
+    function destravar(){
+      travado=false;
+      clearTimeout(timer); clearInterval(poll);
+      aplicar(false);
+    }
+    function nHist(){ try{ return historico.length; }catch(e){ return 0; } }
+    window.enviarPedido=function(){
+      if(travado) return;                       /* 2º toque rápido: ignorado */
+      try{ if(typeof cartCount==="function" && cartCount()===0) return orig.apply(this,arguments); }catch(e){}
+      var ctx=this, args=arguments, antes=nHist();
+      travado=true; aplicar(true);               /* trava NO PRIMEIRO TOQUE */
+      timer=setTimeout(destravar,6000);          /* rede de segurança: nunca fica preso */
+      var r;
+      try{ r=orig.apply(ctx,args); }catch(e){ destravar(); throw e; }
+      var ov=document.getElementById("cc-viagem-ov");
+      if(ov && ov.classList.contains("on")){ destravar(); return r; }   /* fluxo "viagem" só abriu o pop-up de nome */
+      poll=setInterval(function(){
+        if(nHist()>antes){ clearInterval(poll); setTimeout(destravar,1500); }   /* pedido registrado */
+      },120);
+      return r;
+    };
+    try{ enviarPedido=window.enviarPedido; }catch(e){}
+  })();
+
+  /* ───────────── 4) Liberar todas as mesas (Proprietário / Caixa) ───────────── */
+  var PAPEIS_OK=["dono","admin","gerente","livre","balcao","caixa"];
+  function papelOk(){
+    try{
+      var r=window.SirAccess && SirAccess.getRole && SirAccess.getRole();
+      if(!r) return true;
+      return PAPEIS_OK.indexOf(String(r).toLowerCase())>=0;
+    }catch(e){ return true; }
+  }
+  function atualizarVisibilidade(){
+    var ok=papelOk();
+    document.querySelectorAll(".cc-btn-lib-todas").forEach(function(b){ b.style.display= ok ? "" : "none"; });
+  }
+  window.addEventListener("sir:role_ready",atualizarVisibilidade);
+  document.addEventListener("DOMContentLoaded",atualizarVisibilidade);
+  setInterval(atualizarVisibilidade,2000);
+
+  function mesasParaLiberar(){
+    var set={};
+    try{ Object.keys(mesaStatus||{}).forEach(function(k){ if(mesaStatus[k] && mesaStatus[k]!=="livre") set[Number(k)]=1; }); }catch(e){}
+    try{ (pedidosCozinha||[]).forEach(function(p){
+      if(p && p.status!=="entregue" && p.mesa!=null && isFinite(Number(p.mesa)) && Number(p.mesa)>0) set[Number(p.mesa)]=1;
+    }); }catch(e){}
+    try{ Object.keys(mapaJuncao||{}).forEach(function(k){ set[Number(k)]=1; set[Number(mapaJuncao[k])]=1; }); }catch(e){}
+    return Object.keys(set).map(Number).filter(function(n){ return isFinite(n) && n>0; }).sort(function(a,b){return a-b;});
+  }
+  function pedidosAbertos(lista){
+    try{ return pedidosCozinha.filter(function(x){ return lista.indexOf(Number(x.mesa))>=0 && x.status!=="entregue"; }); }
+    catch(e){ return []; }
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+  function overlay(){
+    var ov=document.getElementById("cc-lib-todas-ov");
+    if(ov) return ov;
+    ov=document.createElement("div"); ov.id="cc-lib-todas-ov";
+    ov.innerHTML='<div class="cx" role="alertdialog" aria-modal="true"><h2>🧹 Liberar todas as mesas?</h2><div id="cc-lib-todas-msg"></div>'+
+      '<div class="ac"><button type="button" class="nao" id="cc-lib-todas-nao">Cancelar</button>'+
+      '<button type="button" class="sim" id="cc-lib-todas-sim">Sim, liberar todas</button></div></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener("click",function(e){ if(e.target===ov) ov.classList.remove("on"); });
+    document.getElementById("cc-lib-todas-nao").onclick=function(){ ov.classList.remove("on"); };
+    return ov;
+  }
+  function executar(lista){
+    var iso=new Date().toISOString();
+    var abertos=pedidosAbertos(lista);
+    if(abertos.length){
+      abertos.forEach(function(x){ x.status="entregue"; if(!x.entregueEm) x.entregueEm=iso; });
+      try{ salvar("pedidosCozinha_v1",pedidosCozinha); }catch(e){}
+    }
+    lista.forEach(function(n){
+      try{ ccSetMesaStatus(n,"livre",0); }catch(e){ console.error("liberar mesa",n,e); }
+      try{ delete mapaGeoOverride[n]; }catch(e){}
+    });
+    try{ _ccSalvarPosicoesMapa(); }catch(e){}
+    try{ Object.keys(mapaJuncao).forEach(function(k){ delete mapaJuncao[k]; }); salvar("mapaJuncao",mapaJuncao); }catch(e){}
+    try{ _ccMapaSel=null; }catch(e){}
+    try{ if(typeof toast==="function") toast("🟢 "+lista.length+" mesa(s) liberada(s)"); }catch(e){}
+    try{ renderAtendente(); }catch(e){}
+    try{ if(typeof renderCaixa==="function") renderCaixa(); }catch(e){}
+  }
+  window.ccLiberarTodasMesas=function(){
+    if(!papelOk()) return;
+    var lista=mesasParaLiberar();
+    if(!lista.length){ try{ if(typeof toast==="function") toast("✅ Todas as mesas já estão livres"); }catch(e){} return; }
+    var abertos=pedidosAbertos(lista).length;
+    var ov=overlay();
+    document.getElementById("cc-lib-todas-msg").innerHTML=
+      '<p><b>'+lista.length+' mesa(s)</b> serão devolvidas para 🟢 Livre ao mesmo tempo.</p>'+
+      '<p style="color:#475569">Mesas: '+esc(lista.map(function(n){return String(n).padStart(2,"0");}).join(", "))+'</p>'+
+      (abertos ? '<p style="color:#b91c1c;font-weight:800">⚠️ '+abertos+' pedido(s) ainda aberto(s) na cozinha serão marcados como entregues.</p>' : '')+
+      '<p style="font-weight:800">Use só se as mesas realmente esvaziaram. Esta ação não pode ser desfeita.</p>';
+    var sim=document.getElementById("cc-lib-todas-sim");
+    sim.onclick=function(){
+      sim.disabled=true;
+      ov.classList.remove("on");
+      try{ executar(lista); } finally { sim.disabled=false; }
+    };
+    ov.classList.add("on");
+  };
 })();
 </script>
