@@ -27193,7 +27193,7 @@ function estado(t){var e=$('#cairo-st');if(e)e.textContent=t}
 function msg(cls,txt){var l=$('#cairo-l');if(!l)return null;if(cls==='e')estado(txt);var d=document.createElement('div');d.className='mg '+cls;d.textContent=txt;l.appendChild(d);l.scrollTop=l.scrollHeight;return d}
 function abrir(){
   if(aberto)return;aberto=true;css();destrava();
-  pedeAudio('Olá.').catch(function(e){console.warn('[CAIRO voz] teste ao abrir falhou: '+e.message)});
+
   var m=document.createElement('div');m.id='cairo-m';
   var nome=cfgG().nome||'Casa Santerini Restaurante';
   m.innerHTML='<div class="cj"><div class="ch"><span>🤖 CAIRO</span><small>'+esc(nome)+'<br>Seu maître</small><button type="button" id="cj-x" aria-label="Fechar">✕</button></div>'+
@@ -27214,7 +27214,7 @@ function abrir(){
   if(!SR){$('#cj-mic').style.display='none';$('#cj-conv').style.display='none';$('#cj-orb').style.display='none';$('#cairo-m .cj').classList.add('txt');estado('')}
   else{conversa=true;$('#cj-conv').classList.add('on')}
   
-  if(hist.length){hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)});if(SR)mic()}else saudacao();
+  hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)});saudacao();
   setTimeout(function(){var i=$('#cj-in');if(i&&!conversa)i.focus()},100);
 }
 function whats(resumo){
@@ -27249,20 +27249,6 @@ function limpaFala(t){return t.replace(/\[\[lang:[^\]]*\]\]/g,'').replace(/[*_#`
 /* Celular e Chrome só liberam áudio depois de um gesto do usuário: toca um áudio mudo no 1º toque/clique. */
 var player=new Audio(),SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=',pLiberado=false,ctl=null;
 player.preload='auto';player.setAttribute('playsinline','');
-/* iPhone: com o microfone aberto o iOS fica em modo de ligação (som baixo/no ouvido). Por isso: fecha o mic e usa sessão "playback". */
-var micLivre=Promise.resolve();
-function sessaoAudio(tipo){try{if(navigator.audioSession)navigator.audioSession.type=tipo}catch(e){}}
-/* Fecha a captura por completo; a promessa só resolve quando o iOS de fato soltar o microfone. */
-function soltaMic(){
-  var r=rec;rec=null;ouvindo=false;
-  var b=$('#cj-mic');if(b)b.classList.remove('on');var o=$('#cj-orb');if(o)o.classList.remove('on');
-  if(r)micLivre=new Promise(function(ok){
-    var feito=false,fim=function(){if(feito)return;feito=true;setTimeout(ok,600)};
-    r.onstart=r.onresult=r.onerror=null;r.onend=fim;setTimeout(fim,800);
-    try{r.abort()}catch(e){fim()}
-  });
-  return micLivre;
-}
 function destrava(){
   if(pLiberado)return;
   try{player.src=SIL;var pr=player.play();if(pr&&pr.then)pr.then(function(){player.pause();pLiberado=true}).catch(function(){});else pLiberado=true}catch(e){}
@@ -27299,16 +27285,7 @@ function pedeAudio(txt,sinal,n){
     return new Promise(function(r){setTimeout(r,350)}).then(function(){return pedeAudio(txt,sinal,n-1)});
   });
 }
-/* Só toca depois que o microfone foi solto, como mídia no alto-falante. */
 function tocaUrl(url){
-  var meu=sessao;
-  return soltaMic().then(function(){
-    if(meu!==sessao)return;
-    sessaoAudio('auto');sessaoAudio('playback'); /* a troca força o iOS a refazer a rota para o viva-voz */
-    return tocaPlayer(url);
-  });
-}
-function tocaPlayer(url){
   return new Promise(function(ok,erro){
     var vig=setTimeout(function(){erro(new Error('audio_nao_iniciou'))},8000);
     player.onplaying=function(){clearTimeout(vig)};
@@ -27320,7 +27297,6 @@ function tocaPlayer(url){
 /* Fila de fala: cada frase é pedida ao /api/tts assim que chega e tocada na ordem, sempre com a mesma voz. */
 function novaFala(){
   calaVoz();var meu=++sessao,ac=ctl=(window.AbortController?new AbortController():null),sinal=ac?ac.signal:undefined;
-  if(voz)soltaMic();
   var cadeia=Promise.resolve(),bv=$('#cj-voz');if(bv)bv.textContent='🔊 Voz';
   falando=true;
   return {
@@ -27352,7 +27328,6 @@ function novaFala(){
 }
 function mic(){
   if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
-  sessaoAudio('play-and-record');
   try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='';
     rec.onstart=function(){ouvindo=true;estado('Estou ouvindo…');var o=$('#cj-orb');if(o)o.classList.add('on');var b=$('#cj-mic');if(b)b.classList.add('on')};
     rec.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t};
@@ -27360,7 +27335,7 @@ function mic(){
     rec.onend=function(){ouvindo=false;var o=$('#cj-orb');if(o)o.classList.remove('on');estado('Toque para falar');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
     rec.start()}catch(e){ouvindo=false}
 }
-function paraMic(){soltaMic()}
+function paraMic(){try{rec&&rec.stop()}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');var o=$('#cj-orb');if(o)o.classList.remove('on')}
 
 /* ── conversa com a IA ── */
 function endpoint(){var c=cfgG();return '/api/cairo-santerini'}
