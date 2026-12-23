@@ -11,7 +11,7 @@ export default async function handler(req, res) {
   try {
     await tts.setMetadata(VOZES[String(lang).slice(0, 2).toLowerCase()] || VOZES.pt, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
     const seguro = String(texto).slice(0, 500).replace(/&/g, ' e ').replace(/[<>]/g, ' ');
-    const { audioStream } = tts.toStream(seguro, { rate: '+8%' });
+    const { audioStream } = tts.toStream(seguro, { rate: '+8%', volume: '+50%' });
     const partes = [];
     for await (const p of audioStream) partes.push(p);
     res.json({ audioContent: Buffer.concat(partes).toString('base64') });
