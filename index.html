@@ -27315,7 +27315,7 @@ function novaFala(){
           }).catch(function(e){
             if(meu!==sessao)return;
             console.error('[CAIRO voz] frase não falada (a voz não foi trocada): '+((e&&e.name==='NotAllowedError')?'o navegador bloqueou o áudio (toque na tela)':(e&&e.message)||e));
-            if(!avisouFalha){avisouFalha=true;msg('e','Falhou o áudio de uma frase. O texto segue na tela e a voz volta na próxima.')}
+            var cx=$('#cairo-m .cj');if(cx)cx.classList.add('txt');if(!avisouFalha){avisouFalha=true;msg('e','Falhou o áudio de uma frase. O texto segue na tela e a voz volta na próxima.')}
           });
         });
       });
@@ -27380,7 +27380,7 @@ async function enviar(txt){
     clearTimeout(to);if(f)calaVoz();
     ocupado=false;hist.pop();salva();
     if(esp){esp.className='mg e';esp.textContent=(String(e.message)==='sem_chave')?'O CAIRO ainda não foi ativado neste sistema (falta a chave da IA no servidor).':(e&&e.name==='AbortError')||String(e.message)==='demorou_demais'?'A resposta demorou mais que o normal. Toque em enviar para tentar de novo.':'Não consegui responder agora. Tente novamente em instantes.'}
-    console.warn('[CAIRO]',e);if(conversa&&aberto)setTimeout(mic,1200);
+    console.warn('[CAIRO]',e);conversa=false;var cv=$('#cj-conv');if(cv)cv.classList.remove('on');estado(esp.textContent+' (erro: '+String(e&&e.message||e)+')');
   }
   var l=$('#cairo-l');if(l)l.scrollTop=l.scrollHeight;
 }
