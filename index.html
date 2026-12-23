@@ -27249,14 +27249,9 @@ function limpaFala(t){return t.replace(/\[\[lang:[^\]]*\]\]/g,'').replace(/[*_#`
 /* Celular e Chrome só liberam áudio depois de um gesto do usuário: toca um áudio mudo no 1º toque/clique. */
 var player=new Audio(),SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=',pLiberado=false,ctl=null;
 player.preload='auto';player.setAttribute('playsinline','');
-/* iPhone: com o microfone aberto o iOS fica em modo de ligação (som baixo/no ouvido). Por isso: fecha o mic, sessão "playback", toca por AudioContext. */
-var actx=null,fonte=null,micLivre=Promise.resolve();
+/* iPhone: com o microfone aberto o iOS fica em modo de ligação (som baixo/no ouvido). Por isso: fecha o mic e usa sessão "playback". */
+var micLivre=Promise.resolve();
 function sessaoAudio(tipo){try{if(navigator.audioSession)navigator.audioSession.type=tipo}catch(e){}}
-function contextoAudio(){
-  var A=window.AudioContext||window.webkitAudioContext;if(!A)return null;
-  if(!actx||actx.state==='closed'){try{actx=new A({latencyHint:'playback'})}catch(e){try{actx=new A()}catch(e2){actx=null}}}
-  return actx;
-}
 /* Fecha a captura por completo; a promessa só resolve quando o iOS de fato soltar o microfone. */
 function soltaMic(){
   var r=rec;rec=null;ouvindo=false;
@@ -27269,12 +27264,11 @@ function soltaMic(){
   return micLivre;
 }
 function destrava(){
-  if(aberto){var c=contextoAudio();if(c){try{if(c.state!=='running'&&!ouvindo){var q=c.resume();if(q&&q.catch)q.catch(function(){})}var z=c.createBufferSource();z.buffer=c.createBuffer(1,1,22050);z.connect(c.destination);z.start(0)}catch(e){}}}
   if(pLiberado)return;
   try{player.src=SIL;var pr=player.play();if(pr&&pr.then)pr.then(function(){player.pause();pLiberado=true}).catch(function(){});else pLiberado=true}catch(e){}
 }
 ['click','touchstart','keydown'].forEach(function(ev){document.addEventListener(ev,destrava,{capture:true,passive:true})});
-function calaVoz(){sessao++;falando=false;try{if(fonte){fonte.onended=null;fonte.stop();fonte.disconnect()}}catch(e){}fonte=null;try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{player.onended=player.onerror=player.onplaying=null;player.pause()}catch(e){}}
+function calaVoz(){sessao++;falando=false;try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{player.onended=player.onerror=player.onplaying=null;player.pause()}catch(e){}}
 function urlTts(){var c=cfgG();return c.cairoTts||'/api/tts'}
 /* Português é sempre pt-BR: a voz nunca muda, mesmo que a IA marque pt-PT. */
 function langTts(){return /^pt/i.test(lang)?'pt-BR':lang}
@@ -27305,30 +27299,13 @@ function pedeAudio(txt,sinal,n){
     return new Promise(function(r){setTimeout(r,350)}).then(function(){return pedeAudio(txt,sinal,n-1)});
   });
 }
-/* Toca pelo AudioContext; se o aparelho não permitir, cai para o <audio>. */
+/* Só toca depois que o microfone foi solto, como mídia no alto-falante. */
 function tocaUrl(url){
   var meu=sessao;
   return soltaMic().then(function(){
     if(meu!==sessao)return;
     sessaoAudio('playback');
-    var c=contextoAudio();if(!c)return tocaPlayer(url);
-    return tocaContexto(c,url,meu).catch(function(e){console.warn('[CAIRO voz] AudioContext: '+e.message);if(meu===sessao)return tocaPlayer(url)});
-  });
-}
-function tocaContexto(c,url,meu){
-  var acorda=c.state==='running'?Promise.resolve():Promise.race([c.resume(),new Promise(function(r){setTimeout(r,1000)})]);
-  return acorda.then(function(){
-    if(c.state!=='running')throw new Error('contexto_'+c.state);
-    var bin=atob(url.split(',')[1]),v=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)v[i]=bin.charCodeAt(i);
-    return new Promise(function(ok,erro){var p=c.decodeAudioData(v.buffer,ok,erro);if(p&&p.catch)p.catch(function(){})});
-  }).then(function(buf){
-    if(meu!==sessao)return;
-    return new Promise(function(ok,erro){
-      var f=c.createBufferSource();f.buffer=buf;f.connect(c.destination);fonte=f;
-      var vig=setTimeout(function(){f.onended=null;try{f.stop()}catch(e){}erro(new Error('audio_travado'))},buf.duration*1000+4000);
-      f.onended=function(){clearTimeout(vig);try{f.disconnect()}catch(e){}if(fonte===f)fonte=null;ok()};
-      f.start(0);
-    });
+    return tocaPlayer(url);
   });
 }
 function tocaPlayer(url){
