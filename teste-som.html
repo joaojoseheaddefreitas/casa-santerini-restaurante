@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teste de som</title>
+<style>body{font:18px system-ui;padding:16px}button{display:block;width:100%;padding:18px;margin:10px 0;font-size:18px}</style>
+<h3>Teste de som (iPhone)</h3><p>Feche a aba e abra de novo antes. Toque na ordem e anote: FORA ou DENTRO.</p>
+<button id="a">1. Só tocar a voz</button><button id="b">2. Ligar o microfone, desligar e tocar</button><button id="c">3. Tocar de novo</button><p id="s"></p>
+<script>
+var player=new Audio(),url=null,s=document.getElementById('s');
+fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:'Este é um teste de volume do Cairo. Este som está saindo por fora ou por dentro?'})}).then(r=>r.json()).then(j=>{if(!j.audioContent)throw 0;url='data:audio/mpeg;base64,'+j.audioContent;s.textContent='Pronto.'}).catch(()=>s.textContent='Erro na voz do servidor.');
+s.textContent='Carregando…';
+function toca(){player.src=url;player.play().catch(e=>s.textContent=e.message)}
+a.onclick=toca;c.onclick=toca;
+b.onclick=async()=>{player.src=url;player.muted=true;await player.play().catch(()=>{});player.pause();player.muted=false;
+try{var st=await navigator.mediaDevices.getUserMedia({audio:true});s.textContent='Microfone ligado…';await new Promise(r=>setTimeout(r,2000));st.getTracks().forEach(t=>t.stop());await new Promise(r=>setTimeout(r,800));s.textContent='Microfone desligado. Tocando.';toca()}catch(e){s.textContent=e.message}};
+</script>

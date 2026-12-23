@@ -27193,7 +27193,7 @@ function estado(t){var e=$('#cairo-st');if(e)e.textContent=t}
 function msg(cls,txt){var l=$('#cairo-l');if(!l)return null;if(cls==='e')estado(txt);var d=document.createElement('div');d.className='mg '+cls;d.textContent=txt;l.appendChild(d);l.scrollTop=l.scrollHeight;return d}
 function abrir(){
   if(aberto)return;aberto=true;css();destrava();
-
+  pedeAudio('Olá.').catch(function(e){console.warn('[CAIRO voz] teste ao abrir falhou: '+e.message)});
   var m=document.createElement('div');m.id='cairo-m';
   var nome=cfgG().nome||'Casa Santerini Restaurante';
   m.innerHTML='<div class="cj"><div class="ch"><span>🤖 CAIRO</span><small>'+esc(nome)+'<br>Seu maître</small><button type="button" id="cj-x" aria-label="Fechar">✕</button></div>'+
@@ -27214,7 +27214,7 @@ function abrir(){
   if(!SR){$('#cj-mic').style.display='none';$('#cj-conv').style.display='none';$('#cj-orb').style.display='none';$('#cairo-m .cj').classList.add('txt');estado('')}
   else{conversa=true;$('#cj-conv').classList.add('on')}
   
-  hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)});saudacao();
+  if(hist.length){hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)});if(SR)mic()}else saudacao();
   setTimeout(function(){var i=$('#cj-in');if(i&&!conversa)i.focus()},100);
 }
 function whats(resumo){
