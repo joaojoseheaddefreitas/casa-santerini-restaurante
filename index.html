@@ -26529,38 +26529,7 @@ html body #ab-clean-home .abch-hero .cc-hero-info{position:absolute;z-index:5;le
       return '<!doctype html><html><head><meta charset="utf-8"><title>Placas das mesas</title><style>' +
         '@page{size:A4 ' + (land ? 'landscape' : 'portrait') + ';margin:0}*{margin:0;padding:0;box-sizing:border-box}html,body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
         '.pg{width:' + pw + ';height:' + ph + ';display:grid;grid-template-columns:repeat(' + cols + ',' + cw + ');grid-template-rows:repeat(' + rows + ',' + ch + ');page-break-after:always;break-after:page;overflow:hidden;place-items:center}' +
-        '.pg:last-child{page-break-after:auto;break-after:auto}img{width:calc(' + cw + ' * ' + kk + ');height:calc(' + ch + ' * ' + kk + ');display:block}</style></head><body>' + pages + '<script id="cairo">
-(function(){
-var v=document.getElementById('view-cardapio');if(!v)return;
-var H=[],itens=[],obs='',lang='pt-BR';
-var box=document.createElement('section');
-box.style.cssText='margin:12px;padding:14px;border-radius:14px;background:#12343b;color:#fff';
-box.innerHTML='<b>CAIRO, seu maître</b><div id="cr-log" aria-live="polite" style="max-height:240px;overflow:auto;margin:8px 0">Bem-vindo à Casa Santerini. Como posso ajudar?</div><div id="cr-at"></div><div style="display:flex;gap:6px"><input id="cr-in" placeholder="Escreva em qualquer idioma" style="flex:1;min-width:0;padding:9px;border-radius:8px;color:#000"><button id="cr-ok">Enviar</button></div>';
-v.prepend(box);
-var $=function(i){return box.querySelector('#'+i)};
-function diz(t,eu){var p=document.createElement('p');p.dir='auto';p.textContent=(eu?'Você: ':'CAIRO: ')+t;$('cr-log').append(p);p.scrollIntoView({block:'nearest'})}
-function saldo(id){var f=typeof getFicha=='function'?getFicha(id):[];if(!f.length)return 99;return Math.floor(Math.min.apply(0,f.map(function(g){var n=insumos.find(function(i){return i.id===g.insId});return n?n.qtd/g.qtd:0})))}
-function menu(){var av=carregar('avisos_v1',[]),out=[];(categorias||[]).forEach(function(c){(c.itens||[]).forEach(function(i){out.push({id:i.id,nome:i.nome,preco:typeof _itemPreco=='function'?_itemPreco(i):i.preco,saldo:saldo(i.id),destaque:JSON.stringify(av).indexOf('"'+i.id+'"')>-1})})});return out}
-function voz(t){fetch('/api/tts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:t,lang:lang})}).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){new Audio(URL.createObjectURL(b)).play()}).catch(function(){})}
-function resumo(){
- var m=menu(),L=itens.map(function(x){var i=m.find(function(y){return y.id===x.id});return i&&i.saldo>=x.q&&x.q>0?{id:i.id,nome:i.nome,preco:i.preco,q:Math.floor(x.q)}:null}).filter(Boolean);
- $('cr-at').textContent='';if(!L.length)return;
- var tot=L.reduce(function(s,x){return s+x.preco*x.q},0);
- diz(L.map(function(x){return x.q+'× '+x.nome}).join(', ')+' | R$ '+tot.toFixed(2));
- var b=document.createElement('button');b.textContent=S.mesa?'✅ Sim, confirmar pedido':'✅ Sim, adicionar ao carrinho';
- b.onclick=function(){S.cart={};L.forEach(function(x){S.cart[x.id]=x.q});var o=document.getElementById('obs-txt');if(o)o.value=obs;$('cr-at').textContent='';
-  if(S.mesa){enviarPedido();diz('✅')}else diz('Itens no carrinho. A equipe precisa confirmar taxa e pagamento antes do preparo.')};
- $('cr-at').append(b);
-}
-function enviar(t){t=(t||$('cr-in').value).trim();if(!t)return;$('cr-in').value='';diz(t,1);
- fetch('/api/cairo-santerini',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:t,historico:H,contexto:{mesa:S.mesa},cardapio:menu()})})
- .then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){lang=d.lang||lang;obs=d.obs_pt||obs;itens=d.itens||itens;H.push({role:'user',content:t},{role:'assistant',content:JSON.stringify(d)});diz(d.resposta);voz(d.resposta);if(d.fechar)resumo()})
- .catch(function(){var s=menu().filter(function(i){return i.saldo>0}).sort(function(a,b){return b.destaque-a.destaque}).slice(0,3);diz(s.length?'Sugestões de hoje: '+s.map(function(i){return i.nome}).join(', ')+'. (Modo sem servidor.)':'Modo sem servidor: cardápio ainda não carregado.')})}
-var q=document.createElement('div');['🍽️ Prato do Dia & Promoções','✨ Pedido Especial / Restrições','🛵 Pedir Delivery / Retirada','📅 Reservar Mesa'].forEach(function(t){var b=document.createElement('button');b.textContent=t;b.style.cssText='margin:0 6px 6px 0;padding:6px 10px;border:1px solid #9cc;border-radius:99px';b.onclick=function(){enviar(t)};q.append(b)});
-$('cr-log').before(q);$('cr-ok').onclick=function(){enviar()};$('cr-in').onkeydown=function(e){if(e.key==='Enter')enviar()};
-})();
-</script>
-</body></html>';
+        '.pg:last-child{page-break-after:auto;break-after:auto}img{width:calc(' + cw + ' * ' + kk + ');height:calc(' + ch + ' * ' + kk + ');display:block}</style></head><body>' + pages + '</body></html>';
     }
     $('cpp-imp').onclick = function () {
       if (!pronto) return;
@@ -27151,5 +27120,37 @@ body.cc-modo-cliente .cc-btn-lib-todas{display:none!important}
     };
     ov.classList.add("on");
   };
+})();
+</script>
+
+<script id="cairo">
+(function(){
+var v=document.getElementById('view-cardapio');if(!v)return;
+var H=[],itens=[],obs='',lang='pt-BR';
+var box=document.createElement('section');
+box.style.cssText='margin:12px;padding:14px;border-radius:14px;background:#12343b;color:#fff';
+box.innerHTML='<b>CAIRO, seu maître</b><div id="cr-log" aria-live="polite" style="max-height:240px;overflow:auto;margin:8px 0">Bem-vindo à Casa Santerini. Como posso ajudar?</div><div id="cr-at"></div><div style="display:flex;gap:6px"><input id="cr-in" placeholder="Escreva em qualquer idioma" style="flex:1;min-width:0;padding:9px;border-radius:8px;color:#000"><button id="cr-ok">Enviar</button></div>';
+v.prepend(box);
+var $=function(i){return box.querySelector('#'+i)};
+function diz(t,eu){var p=document.createElement('p');p.dir='auto';p.textContent=(eu?'Você: ':'CAIRO: ')+t;$('cr-log').append(p);p.scrollIntoView({block:'nearest'})}
+function saldo(id){var f=typeof getFicha=='function'?getFicha(id):[];if(!f.length)return 99;return Math.floor(Math.min.apply(0,f.map(function(g){var n=insumos.find(function(i){return i.id===g.insId});return n?n.qtd/g.qtd:0})))}
+function menu(){var av=carregar('avisos_v1',[]),out=[];(categorias||[]).forEach(function(c){(c.itens||[]).forEach(function(i){out.push({id:i.id,nome:i.nome,preco:typeof _itemPreco=='function'?_itemPreco(i):i.preco,saldo:saldo(i.id),destaque:JSON.stringify(av).indexOf('"'+i.id+'"')>-1})})});return out}
+function voz(t){fetch('/api/tts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:t,lang:lang})}).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){new Audio(URL.createObjectURL(b)).play()}).catch(function(){})}
+function resumo(){
+ var m=menu(),L=itens.map(function(x){var i=m.find(function(y){return y.id===x.id});return i&&i.saldo>=x.q&&x.q>0?{id:i.id,nome:i.nome,preco:i.preco,q:Math.floor(x.q)}:null}).filter(Boolean);
+ $('cr-at').textContent='';if(!L.length)return;
+ var tot=L.reduce(function(s,x){return s+x.preco*x.q},0);
+ diz(L.map(function(x){return x.q+'× '+x.nome}).join(', ')+' | R$ '+tot.toFixed(2));
+ var b=document.createElement('button');b.textContent=S.mesa?'✅ Sim, confirmar pedido':'✅ Sim, adicionar ao carrinho';
+ b.onclick=function(){S.cart={};L.forEach(function(x){S.cart[x.id]=x.q});var o=document.getElementById('obs-txt');if(o)o.value=obs;$('cr-at').textContent='';
+  if(S.mesa){enviarPedido();diz('✅')}else diz('Itens no carrinho. A equipe precisa confirmar taxa e pagamento antes do preparo.')};
+ $('cr-at').append(b);
+}
+function enviar(t){t=(t||$('cr-in').value).trim();if(!t)return;$('cr-in').value='';diz(t,1);
+ fetch('/api/cairo-santerini',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:t,historico:H,contexto:{mesa:S.mesa},cardapio:menu()})})
+ .then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){lang=d.lang||lang;obs=d.obs_pt||obs;itens=d.itens||itens;H.push({role:'user',content:t},{role:'assistant',content:JSON.stringify(d)});diz(d.resposta);voz(d.resposta);if(d.fechar)resumo()})
+ .catch(function(){var s=menu().filter(function(i){return i.saldo>0}).sort(function(a,b){return b.destaque-a.destaque}).slice(0,3);diz(s.length?'Sugestões de hoje: '+s.map(function(i){return i.nome}).join(', ')+'. (Modo sem servidor.)':'Modo sem servidor: cardápio ainda não carregado.')})}
+var q=document.createElement('div');['🍽️ Prato do Dia & Promoções','✨ Pedido Especial / Restrições','🛵 Pedir Delivery / Retirada','📅 Reservar Mesa'].forEach(function(t){var b=document.createElement('button');b.textContent=t;b.style.cssText='margin:0 6px 6px 0;padding:6px 10px;border:1px solid #9cc;border-radius:99px';b.onclick=function(){enviar(t)};q.append(b)});
+$('cr-log').before(q);$('cr-ok').onclick=function(){enviar()};$('cr-in').onkeydown=function(e){if(e.key==='Enter')enviar()};
 })();
 </script>
