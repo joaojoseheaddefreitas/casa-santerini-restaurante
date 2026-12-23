@@ -27257,7 +27257,7 @@ function soltaMic(){
   var r=rec;rec=null;ouvindo=false;
   var b=$('#cj-mic');if(b)b.classList.remove('on');var o=$('#cj-orb');if(o)o.classList.remove('on');
   if(r)micLivre=new Promise(function(ok){
-    var feito=false,fim=function(){if(feito)return;feito=true;setTimeout(ok,250)};
+    var feito=false,fim=function(){if(feito)return;feito=true;setTimeout(ok,600)};
     r.onstart=r.onresult=r.onerror=null;r.onend=fim;setTimeout(fim,800);
     try{r.abort()}catch(e){fim()}
   });
@@ -27304,7 +27304,7 @@ function tocaUrl(url){
   var meu=sessao;
   return soltaMic().then(function(){
     if(meu!==sessao)return;
-    sessaoAudio('playback');
+    sessaoAudio('auto');sessaoAudio('playback'); /* a troca força o iOS a refazer a rota para o viva-voz */
     return tocaPlayer(url);
   });
 }
@@ -27352,7 +27352,7 @@ function novaFala(){
 }
 function mic(){
   if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
-  sessaoAudio('auto');
+  sessaoAudio('play-and-record');
   try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='';
     rec.onstart=function(){ouvindo=true;estado('Estou ouvindo…');var o=$('#cj-orb');if(o)o.classList.add('on');var b=$('#cj-mic');if(b)b.classList.add('on')};
     rec.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t};
