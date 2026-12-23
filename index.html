@@ -27125,12 +27125,12 @@ body.cc-modo-cliente .cc-btn-lib-todas{display:none!important}
 
 <script id="cairo">
 (function(){
-var v=document.getElementById('view-cardapio');if(!v)return;
+var v=document.getElementById('cc-topo-fixo-cliente');if(!v)return;
 var H=[],itens=[],obs='',lang='pt-BR';
 var box=document.createElement('section');
-box.style.cssText='margin:12px;padding:14px;border-radius:14px;background:#12343b;color:#fff';
+box.style.cssText='margin:12px auto;max-width:1100px;padding:14px;border-radius:14px;background:#12343b;color:#fff';
 box.innerHTML='<b>CAIRO, seu maître</b><div id="cr-log" aria-live="polite" style="max-height:240px;overflow:auto;margin:8px 0">Bem-vindo à Casa Santerini. Como posso ajudar?</div><div id="cr-at"></div><div style="display:flex;gap:6px"><input id="cr-in" placeholder="Escreva em qualquer idioma" style="flex:1;min-width:0;padding:9px;border-radius:8px;color:#000"><button id="cr-ok">Enviar</button></div>';
-v.prepend(box);
+v.after(box);
 var $=function(i){return box.querySelector('#'+i)};
 function diz(t,eu){var p=document.createElement('p');p.dir='auto';p.textContent=(eu?'Você: ':'CAIRO: ')+t;$('cr-log').append(p);p.scrollIntoView({block:'nearest'})}
 function saldo(id){var f=typeof getFicha=='function'?getFicha(id):[];if(!f.length)return 99;return Math.floor(Math.min.apply(0,f.map(function(g){var n=insumos.find(function(i){return i.id===g.insId});return n?n.qtd/g.qtd:0})))}
