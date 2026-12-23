@@ -27124,45 +27124,268 @@ body.cc-modo-cliente .cc-btn-lib-todas{display:none!important}
 </script>
 
 <script id="cairo">
-(function(){
-var v=document.getElementById('cc-topo-fixo-cliente');if(!v)return;
-var H=[],itens=[],obs='',lang='pt-BR';
-var box=document.createElement('section');
-box.style.cssText='margin:12px auto;max-width:1100px;padding:14px;border-radius:14px;background:#12343b;color:#fff';
-box.innerHTML='<b>CAIRO, seu maître</b><div id="cr-log" aria-live="polite" style="max-height:240px;overflow:auto;margin:8px 0">Bem-vindo à Casa Santerini. Como posso ajudar?</div><div id="cr-at"></div><div style="display:flex;gap:6px"><input id="cr-in" placeholder="Escreva em qualquer idioma" style="flex:1;min-width:0;padding:9px;border-radius:8px;color:#000"><button id="cr-ok">Enviar</button></div>';
-v.after(box);
-var $=function(i){return box.querySelector('#'+i)};
-function diz(t,eu){var p=document.createElement('p');p.dir='auto';p.textContent=(eu?'Você: ':'CAIRO: ')+t;$('cr-log').append(p);p.scrollIntoView({block:'nearest'})}
-function saldo(id){var f=typeof getFicha=='function'?getFicha(id):[];if(!f.length)return 99;return Math.floor(Math.min.apply(0,f.map(function(g){var n=insumos.find(function(i){return i.id===g.insId});return n?n.qtd/g.qtd:0})))}
-function menu(){var av=carregar('avisos_v1',[]),out=[];(categorias||[]).forEach(function(c){(c.itens||[]).forEach(function(i){out.push({id:i.id,nome:i.nome,preco:typeof _itemPreco=='function'?_itemPreco(i):i.preco,saldo:saldo(i.id),destaque:JSON.stringify(av).indexOf('"'+i.id+'"')>-1})})});return out}
-function voz(t){fetch('/api/tts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:t,lang:lang})}).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){var a=new Audio(URL.createObjectURL(b));a.onended=ouvir;return a.play()}).catch(function(){if(!window.speechSynthesis)return ouvir();var u=new SpeechSynthesisUtterance(t);u.lang=lang;u.onend=ouvir;speechSynthesis.speak(u)})}
-function resumo(){
- var m=menu(),L=itens.map(function(x){var i=m.find(function(y){return y.id===x.id});return i&&i.saldo>=x.q&&x.q>0?{id:i.id,nome:i.nome,preco:i.preco,q:Math.floor(x.q)}:null}).filter(Boolean);
- $('cr-at').textContent='';if(!L.length)return;
- var tot=L.reduce(function(s,x){return s+x.preco*x.q},0);
- diz(L.map(function(x){return x.q+'× '+x.nome}).join(', ')+' | R$ '+tot.toFixed(2));
- var b=document.createElement('button');b.textContent=S.mesa?'✅ Sim, confirmar pedido':'✅ Sim, adicionar ao carrinho';
- b.onclick=function(){L.forEach(function(x){S.cart[x.id]=(S.cart[x.id]||0)+x.q});itens=[];var o=document.getElementById('obs-txt');if(o)o.value=obs;$('cr-at').textContent='';
-  if(S.mesa){enviarPedido();diz('✅')}else diz('Itens no carrinho. A equipe precisa confirmar taxa e pagamento antes do preparo.')};
- $('cr-at').append(b);
-}
-function enviar(t){t=(t||$('cr-in').value).trim();if(!t)return;$('cr-in').value='';diz(t,1);
- fetch('/api/cairo-santerini',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:t,historico:H,contexto:{mesa:S.mesa},cardapio:menu()})})
- .then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){lang=d.lang||lang;obs=d.obs_pt||obs;itens=d.itens||itens;H.push({role:'user',content:t},{role:'assistant',content:JSON.stringify(d)});diz(d.resposta);voz(d.resposta);if(d.fechar)resumo()})
- .catch(function(){var s=menu().filter(function(i){return i.saldo>0}).sort(function(a,b){return b.destaque-a.destaque}).slice(0,3);var f=s.length?'Sugestões de hoje: '+s.map(function(i){return i.nome}).join(', ')+'. (Modo sem servidor.)':'Modo sem servidor: cardápio ainda não carregado.';diz(f);voz(f)})}
+/* CAIRO da Casa Santerini: mesma voz e mesmo método do CAIRO da hotelaria; IA via /api/cairo-santerini. */
+(function(){'use strict';
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+var KH='cairo_santerini_v1',hist=[],lang=(navigator.language||'pt-BR'),voz=true,conversa=false,rec=null,ouvindo=false,ocupado=false,aberto=false;
+try{hist=JSON.parse(sessionStorage.getItem(KH)||'[]')||[]}catch(e){hist=[]}
+function $(s,r){return (r||document).querySelector(s)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function salva(){try{sessionStorage.setItem(KH,JSON.stringify(hist.slice(-40)))}catch(e){}}
+function cfgG(){try{return window.config||{}}catch(e){return {}}}
 
-var R=window.SpeechRecognition||window.webkitSpeechRecognition,conversa=false,rec;
-var mic=document.createElement('button');mic.textContent='🎤 Falar com o CAIRO';mic.style.cssText='margin:0 0 8px;padding:9px 16px;border:0;border-radius:99px;background:#e8590c;color:#fff;font-weight:700';
-$('cr-log').before(mic);
-function ouvir(){if(!R||!conversa)return;rec=new R();rec.lang=H.length?lang:(navigator.language||'pt-BR');rec.onresult=function(e){enviar(e.results[0][0].transcript)};rec.onerror=function(e){if(e.error!=='no-speech'){conversa=false;mic.textContent='🎤 Falar com o CAIRO';diz('Não consegui usar o microfone. Pode escrever.')}};try{rec.start()}catch(e){}}
-mic.onclick=function(){if(!R){diz('Este navegador não ouve voz. Pode escrever.');return}conversa=!conversa;mic.textContent=conversa?'⏹ Encerrar conversa':'🎤 Falar com o CAIRO';if(conversa)ouvir();else if(rec)rec.abort()};
-var n=0,espera=setInterval(function(){var m=menu();if(!m.length){if(++n>30)clearInterval(espera);return}clearInterval(espera);
- var of=[],usados={};m.sort(function(a,b){return b.destaque-a.destaque});
- (categorias||[]).forEach(function(c){var i=m.find(function(x){return x.saldo>0&&(c.itens||[]).some(function(y){return y.id===x.id})});if(i&&/prato|bebida|sobremesa/i.test(c.nome||c.titulo||c.id)&&of.length<3)of.push(i)});
- if(!of.length)of=m.filter(function(x){return x.saldo>0}).slice(0,3);
- diz('Para hoje eu recomendo estes. Qual posso separar para você?');
- of.forEach(function(i){var b=document.createElement('button');b.textContent='+ '+i.nome+' · R$ '+Number(i.preco).toFixed(2);b.style.cssText='margin:0 6px 6px 0;padding:8px 12px;border:1px solid #9cc;border-radius:99px';b.onclick=function(){var x=itens.find(function(y){return y.id===i.id});if(x)x.q++;else itens.push({id:i.id,q:1});resumo()};$('cr-log').append(b)});
-},1000);
-$('cr-ok').onclick=function(){enviar()};$('cr-in').onkeydown=function(e){if(e.key==='Enter')enviar()};
+/* ── contexto: cardápio, promoções e eventos lidos do sistema ── */
+var avisosNet=null;
+try{fetch('avisos.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){avisosNet=j&&j.avisos}).catch(function(){})}catch(e){}
+function itensMenu(){
+  var out=[];
+  try{categorias.forEach(function(c){(c.itens||[]).forEach(function(i){
+    if(i.ativo===false||i.pausado||i.esgotado===true)return;
+    try{if(typeof estoque!=='undefined'&&estoque[i.id]!=null&&estoque[i.id]<=0)return}catch(e){}
+    out.push({id:i.id,nome:i.nome,categoria:c.nome||c.titulo||c.id,preco:typeof _itemPreco==='function'?_itemPreco(i):i.preco,novidade:!!i.novo||undefined})})})}catch(e){}
+  return out;
+}
+function avisos(){
+  var v=null;try{v=carregar('avisos_v1',null)}catch(e){}
+  var d=new Date(),h=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+  return (v||avisosNet||[]).filter(function(a){
+    if(a.ativo===false||(a.inicio&&h<a.inicio))return false;
+    var f=a.tipo==='evento'?(a.data||a.fim):a.fim;if(f&&h>f)return false;
+    return !(a.tipo==='prato'&&a.dias&&a.dias.length&&a.dias.indexOf(d.getDay())<0)});
+}
+function contexto(){
+  var c=cfgG(),m=0;try{m=S.mesa}catch(e){}
+  return {agora:new Date().toLocaleString('pt-BR'),mesa:m||null,
+    estabelecimento:{nome:c.nome,local:c.local,horario:c.horario,telefone:c.telefone},
+    promocoes_pratos_do_dia_e_eventos:avisos().map(function(a){return{tipo:a.tipo,titulo:a.titulo,texto:a.sub,item:a.itemId,preco:a.preco,data:a.data,hora:a.hora}}),
+    cardapio:itensMenu()};
+}
+
+/* ── interface ── */
+function css(){if($('#cairo-css'))return;var s=document.createElement('style');s.id='cairo-css';s.textContent=
+'#cairo-bt{display:block;width:calc(100% - 24px);max-width:560px;margin:10px auto;padding:13px;border-radius:30px;background:#0f2340;color:#f3d675;border:2px solid #c9a227;font-weight:900;font-size:1rem;cursor:pointer}'+
+'#cairo-m{position:fixed;inset:0;z-index:100000;background:rgba(10,18,32,.72);display:flex;align-items:flex-end;justify-content:center;font-family:system-ui,Segoe UI,Arial,sans-serif}'+
+'#cairo-m .cj{width:100%;max-width:560px;height:92vh;max-height:760px;background:#fff;border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -8px 40px #0008}'+
+'@media(min-width:700px){#cairo-m{align-items:center}#cairo-m .cj{border-radius:18px;height:80vh}}'+
+'#cairo-m .ch{background:#0f2340;color:#f3d675;padding:12px 14px;display:flex;align-items:center;gap:8px;font-weight:900}'+
+'#cairo-m .ch small{color:#cbd5e1;font-weight:500;flex:1;font-size:.72rem;line-height:1.2}'+
+'#cairo-m .ch button{background:transparent;border:0;color:#fff;font-size:1.3rem;cursor:pointer}'+
+'#cairo-m .cl{flex:1;overflow:auto;padding:12px;background:#f6f3ea;display:flex;flex-direction:column;gap:8px}'+
+'#cairo-m .mg{max-width:84%;padding:9px 12px;border-radius:14px;font-size:.92rem;line-height:1.35;white-space:pre-wrap;word-wrap:break-word}'+
+'#cairo-m .mg.u{align-self:flex-end;background:#0f2340;color:#fff;border-bottom-right-radius:4px}'+
+'#cairo-m .mg.a{align-self:flex-start;background:#fff;color:#1f2937;border:1px solid #e5dcc3;border-bottom-left-radius:4px}'+
+'#cairo-m .mg.e{align-self:center;background:#fee2e2;color:#991b1b;font-size:.8rem}'+
+'#cairo-m .cf{display:flex;gap:6px;padding:10px;border-top:1px solid #e5e7eb;background:#fff;align-items:center}'+
+'#cairo-m .cf input{flex:1;border:1px solid #d1d5db;border-radius:22px;padding:10px 14px;font-size:.95rem;min-width:0}'+
+'#cairo-m .cf button{border:0;border-radius:50%;width:42px;height:42px;font-size:1.1rem;cursor:pointer;background:#e5e7eb;flex:none}'+
+'#cairo-m .cf button.on{background:#dc2626;color:#fff}#cairo-m .cf #cj-go{background:#c9a227;color:#0f2340;font-weight:900}'+
+'#cairo-m .ct{display:flex;flex-wrap:wrap;gap:6px;padding:6px 10px 0;background:#fff;font-size:.74rem}'+
+'#cairo-m .ct button{border:1px solid #d1d5db;background:#fff;border-radius:14px;padding:4px 10px;cursor:pointer;font-size:.74rem}'+
+'#cairo-m .ct button.on{background:#0f2340;color:#f3d675;border-color:#0f2340}';
+s.textContent+='#cairo-m .cj{height:auto;min-height:340px}#cairo-m .cl,#cairo-m .cf{display:none}#cairo-m .cj.txt{height:85vh}#cairo-m .cj.txt .cl{display:flex}#cairo-m .cj.txt .cf{display:flex}#cairo-m .orb{margin:26px auto 8px;width:120px;height:120px;border-radius:50%;border:4px solid #c9a227;background:#0f2340;font-size:3rem;cursor:pointer;flex:none}#cairo-m .orb.on{background:#dc2626}#cairo-m .st{text-align:center;color:#475569;margin:0 12px 10px}#cairo-m .ac{display:flex;flex-direction:column;gap:6px;padding:0 12px 10px}#cairo-m .ac button{padding:12px;border:0;border-radius:12px;background:#15803d;color:#fff;font-weight:800;cursor:pointer}';
+document.head.appendChild(s)}
+
+function botao(){
+  var v=$('#cc-topo-fixo-cliente');if(!v||$('#cairo-bt'))return;css();
+  var b=document.createElement('button');b.id='cairo-bt';b.type='button';b.textContent='🎙️ Falar com o CAIRO';b.onclick=abrir;v.after(b);
+}
+function estado(t){var e=$('#cairo-st');if(e)e.textContent=t}
+function msg(cls,txt){var l=$('#cairo-l');if(!l)return null;if(cls==='e')estado(txt);var d=document.createElement('div');d.className='mg '+cls;d.textContent=txt;l.appendChild(d);l.scrollTop=l.scrollHeight;return d}
+function abrir(){
+  if(aberto)return;aberto=true;css();destrava();
+  pedeAudio('Olá.').catch(function(e){console.warn('[CAIRO voz] teste ao abrir falhou: '+e.message)});
+  var m=document.createElement('div');m.id='cairo-m';
+  var nome=cfgG().nome||'Casa Santerini Restaurante';
+  m.innerHTML='<div class="cj"><div class="ch"><span>🤖 CAIRO</span><small>'+esc(nome)+'<br>Seu maître</small><button type="button" id="cj-x" aria-label="Fechar">✕</button></div>'+
+  '<button type="button" class="orb" id="cj-orb" aria-label="Falar">🎙️</button><p class="st" id="cairo-st" aria-live="polite">Toque para falar</p><div class="ac" id="cj-ac"></div><div class="cl" id="cairo-l"></div>'+
+  '<div class="ct"><button type="button" id="cj-conv">🗣️ Modo conversa</button><button type="button" id="cj-voz" class="on">🔊 Voz</button><button type="button" id="cj-wa">📲 WhatsApp</button><button type="button" id="cj-txt">✍️ Escrever</button><button type="button" id="cj-nova">🗑️ Nova conversa</button></div>'+
+  '<div class="cf"><button type="button" id="cj-mic" title="Falar">🎙️</button><input id="cj-in" type="text" placeholder="Escreva ou fale…" autocomplete="off"><button type="button" id="cj-go" title="Enviar">➤</button></div></div>';
+  document.body.appendChild(m);
+  m.addEventListener('click',function(e){if(e.target===m)fechar()});
+  $('#cj-orb').onclick=function(){destrava();if(ouvindo){conversa=false;paraMic();estado('Toque para falar')}else{if(falando)calaVoz();conversa=!!SR;mic()}};
+  $('#cj-txt').onclick=function(){$('#cairo-m .cj').classList.toggle('txt')};
+  $('#cj-x').onclick=fechar;$('#cj-go').onclick=function(){enviar($('#cj-in').value)};
+  $('#cj-in').onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();enviar($('#cj-in').value)}};
+  $('#cj-mic').onclick=function(){ouvindo?paraMic():mic()};
+  $('#cj-voz').onclick=function(){voz=!voz;this.classList.toggle('on',voz);if(!voz)calaVoz()};
+  $('#cj-conv').onclick=function(){conversa=!conversa;this.classList.toggle('on',conversa);if(conversa){voz=true;$('#cj-voz').classList.add('on');mic()}else paraMic()};
+  $('#cj-wa').onclick=function(){whats('')};
+  $('#cj-nova').onclick=function(){hist=[];salva();calaVoz();paraMic();$('#cairo-l').innerHTML='';$('#cj-ac').innerHTML='';saudacao()};
+  if(!SR){$('#cj-mic').style.display='none';$('#cj-conv').style.display='none';$('#cj-orb').style.display='none';$('#cairo-m .cj').classList.add('txt');estado('')}
+  else{conversa=true;$('#cj-conv').classList.add('on')}
+  
+  if(hist.length){hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)});if(SR)mic()}else saudacao();
+  setTimeout(function(){var i=$('#cj-in');if(i&&!conversa)i.focus()},100);
+}
+function whats(resumo){
+  var c=cfgG(),n=String(c.whatsapp||c.telefone||'').replace(/\D/g,'');
+  if(!n){msg('e','O WhatsApp do restaurante ainda não está cadastrado.');return}
+  if(n.length<=11)n='55'+n;
+  window.open('https://wa.me/'+n+'?text='+encodeURIComponent('Olá! Conversei com o CAIRO. '+(resumo||'Gostaria de fazer uma reserva.')),'_blank');
+}
+function acao(rotulo,fn){var a=$('#cj-ac');if(!a)return;a.innerHTML='';var b=document.createElement('button');b.type='button';b.textContent=rotulo;b.onclick=function(){a.innerHTML='';fn()};a.appendChild(b)}
+/* O cliente disse "sim": o CAIRO devolve ##PEDIDO ou ##RESERVA e a tela mostra só o botão de confirmar. */
+function executa(bruto){
+  var g=/##(PEDIDO|RESERVA)\s*(\{.*\})/.exec(bruto);if(!g)return;
+  var d;try{d=JSON.parse(g[2])}catch(e){return}
+  if(g[1]==='RESERVA'){acao('📲 Enviar pedido de reserva pelo WhatsApp',function(){whats(d.resumo)});return}
+  var m=itensMenu(),L=(d.itens||[]).filter(function(x){return x.q>0&&m.some(function(y){return y.id===x.id})});
+  if(!L.length)return;
+  var nomes=L.map(function(x){return Math.floor(x.q)+'× '+m.filter(function(y){return y.id===x.id})[0].nome}).join(', ');
+  acao((S.mesa?'✅ Enviar pedido: ':'🛒 Pôr no carrinho: ')+nomes,function(){
+    L.forEach(function(x){S.cart[x.id]=(S.cart[x.id]||0)+Math.floor(x.q)});
+    var o=document.getElementById('obs-txt');if(o)o.value=d.obs||'';
+    if(S.mesa){enviarPedido();estado('Pedido enviado.')}else{try{render()}catch(e){}estado('Itens no carrinho. Feche o pedido pelo carrinho.')}
+  });
+}
+function saudacao(){
+  var h=new Date().getHours(),t=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'! Seja muito bem-vindo à Casa Santerini. Eu sou o Cairo, seu maître. É um prazer receber você. Posso sugerir um prato especial, ou você prefere reservar uma mesa ou um evento?';
+  msg('a',t);hist.push({role:'assistant',content:t});salva();lang='pt-BR';var f=novaFala();f.add(t);f.fecha();
+}
+function fechar(){aberto=false;conversa=false;calaVoz();paraMic();var m=$('#cairo-m');if(m)m.remove()}
+
+/* ── voz ── um único locutor (pt-BR-AntonioNeural via /api/tts) do começo ao fim. Nunca usa a voz do navegador. */
+function limpaFala(t){return t.replace(/\[\[lang:[^\]]*\]\]/g,'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim()}
+/* Celular e Chrome só liberam áudio depois de um gesto do usuário: toca um áudio mudo no 1º toque/clique. */
+var player=new Audio(),SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=',pLiberado=false,ctl=null;
+player.preload='auto';player.setAttribute('playsinline','');
+function destrava(){
+  if(pLiberado)return;
+  try{player.src=SIL;var pr=player.play();if(pr&&pr.then)pr.then(function(){player.pause();pLiberado=true}).catch(function(){});else pLiberado=true}catch(e){}
+}
+['click','touchstart','keydown'].forEach(function(ev){document.addEventListener(ev,destrava,{capture:true,passive:true})});
+function calaVoz(){sessao++;falando=false;try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{player.onended=player.onerror=player.onplaying=null;player.pause()}catch(e){}}
+function urlTts(){var c=cfgG();return c.cairoTts||'/api/tts'}
+/* Português é sempre pt-BR: a voz nunca muda, mesmo que a IA marque pt-PT. */
+function langTts(){return /^pt/i.test(lang)?'pt-BR':lang}
+/* Divide em frases curtas (até ~160 caracteres) para tocar a 1ª sem esperar o resto e nunca engasgar. */
+function frases(t){
+  var fr=(t.match(/[^.!?…\n]+[.!?…]*/g)||[t]).map(function(x){return x.trim()}).filter(Boolean),out=[],buf='';
+  fr.forEach(function(f){buf=buf?buf+' '+f:f;if(buf.length>=25){out.push(buf);buf=''}});
+  if(buf){if(out.length&&buf.length<25)out[out.length-1]+=' '+buf;else out.push(buf)}
+  var fim=[];out.forEach(function(x){while(x.length>160){var k=x.lastIndexOf(', ',160);if(k<50)k=x.lastIndexOf(' ',160);if(k<50)k=160;fim.push(x.slice(0,k+1).trim());x=x.slice(k+1).trim()}if(x)fim.push(x)});
+  return fim;
+}
+var falando=false,sessao=0,avisouFalha=false;
+/* Uma tentativa ao /api/tts, com limite de 10 s. */
+function pedeAudio1(txt,sinal){
+  var ac=window.AbortController?new AbortController():null,vig=setTimeout(function(){if(ac)ac.abort()},10000);
+  if(sinal&&ac)sinal.addEventListener('abort',function(){ac.abort()});
+  return fetch(urlTts(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:txt,lang:langTts()}),signal:ac?ac.signal:undefined}).then(function(r){
+    return r.json().catch(function(){return{}}).then(function(j){
+      if(!r.ok||!j.audioContent)throw new Error('/api/tts HTTP '+r.status+' | '+(j.erro||'sem_audio')+(j.detalhe?' | '+j.detalhe:''));
+      return 'data:audio/mpeg;base64,'+j.audioContent})
+  }).then(function(u){clearTimeout(vig);return u},function(e){clearTimeout(vig);throw e});
+}
+/* Falha pontual: repete (até 3 vezes) o pedido da MESMA voz, em vez de trocar de locutor. */
+function pedeAudio(txt,sinal,n){
+  n=n==null?3:n;
+  return pedeAudio1(txt,sinal).catch(function(e){
+    if((sinal&&sinal.aborted)||n<=1)throw e;
+    return new Promise(function(r){setTimeout(r,350)}).then(function(){return pedeAudio(txt,sinal,n-1)});
+  });
+}
+function tocaUrl(url){
+  return new Promise(function(ok,erro){
+    var vig=setTimeout(function(){erro(new Error('audio_nao_iniciou'))},8000);
+    player.onplaying=function(){clearTimeout(vig)};
+    player.onended=function(){clearTimeout(vig);ok()};
+    player.onerror=function(){clearTimeout(vig);erro(new Error('audio'))};
+    player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){clearTimeout(vig);erro(e)});
+  });
+}
+/* Fila de fala: cada frase é pedida ao /api/tts assim que chega e tocada na ordem, sempre com a mesma voz. */
+function novaFala(){
+  calaVoz();var meu=++sessao,ac=ctl=(window.AbortController?new AbortController():null),sinal=ac?ac.signal:undefined;
+  var cadeia=Promise.resolve(),bv=$('#cj-voz');if(bv)bv.textContent='🔊 Voz';
+  falando=true;
+  return {
+    add:function(t){
+      t=limpaFala(t);if(!t||!voz||!aberto||meu!==sessao)return;
+      frases(t).forEach(function(p){
+        var req=pedeAudio(p,sinal);req.catch(function(){});
+        cadeia=cadeia.then(function(){
+          if(meu!==sessao)return;
+          return req.then(function(url){
+            if(meu!==sessao)return;
+            return tocaUrl(url).catch(function(e){
+              if(meu!==sessao||(e&&e.name==='NotAllowedError'))throw e;
+              return pedeAudio(p,sinal,2).then(function(u2){if(meu===sessao)return tocaUrl(u2)});
+            });
+          }).catch(function(e){
+            if(meu!==sessao)return;
+            console.error('[CAIRO voz] frase não falada (a voz não foi trocada): '+((e&&e.name==='NotAllowedError')?'o navegador bloqueou o áudio (toque na tela)':(e&&e.message)||e));
+            if(!avisouFalha){avisouFalha=true;msg('e','Falhou o áudio de uma frase. O texto segue na tela e a voz volta na próxima.')}
+          });
+        });
+      });
+    },
+    fecha:function(){cadeia.then(function(){
+      if(meu!==sessao)return;falando=false;
+      if(conversa&&aberto)setTimeout(function(){if(meu===sessao&&conversa&&aberto)mic()},300);
+    })}
+  };
+}
+function mic(){
+  if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
+  try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='';
+    rec.onstart=function(){ouvindo=true;estado('Estou ouvindo…');var o=$('#cj-orb');if(o)o.classList.add('on');var b=$('#cj-mic');if(b)b.classList.add('on')};
+    rec.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t};
+    rec.onerror=function(e){ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;var c=$('#cj-conv');if(c)c.classList.remove('on');msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
+    rec.onend=function(){ouvindo=false;var o=$('#cj-orb');if(o)o.classList.remove('on');estado('Toque para falar');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
+    rec.start()}catch(e){ouvindo=false}
+}
+function paraMic(){try{rec&&rec.stop()}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');var o=$('#cj-orb');if(o)o.classList.remove('on')}
+
+/* ── conversa com a IA ── */
+function endpoint(){var c=cfgG();return '/api/cairo-santerini'}
+async function enviar(txt){
+  txt=String(txt||'').trim();if(!txt||ocupado)return;
+  destrava();var inp=$('#cj-in');if(inp)inp.value='';calaVoz();paraMic();
+  $('#cj-ac').innerHTML='';estado('Um instante…');msg('u',txt);hist.push({role:'user',content:txt});salva();ocupado=true;
+  var esp=msg('a','…'),f=null,bruto='',dito=0,to=null;
+  var RL=/\[\[lang:([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,4})?)\]\]/;
+  /* mostra o texto que já chegou e manda para a voz cada frase completa */
+  function chegou(final){
+    var g=RL.exec(bruto);if(g)lang=g[1];
+    var t=bruto.replace(/\[\[lang:[^\]]*\]\]/g,'').replace(/\[(\[[^\]]*\]?)?$/,'').replace(/^\s+/,'').split('#')[0];
+    if(!t)return t;
+    if(esp){esp.textContent=t.trim();var l=$('#cairo-l');if(l)l.scrollTop=l.scrollHeight}
+    var resto=t.slice(dito),re=/[.!?…]+["”']?(?=\s)/g,x,corte=0;
+    while((x=re.exec(resto))){var fim=x.index+x[0].length;if(fim-corte>=12){if(!f)f=novaFala();f.add(resto.slice(corte,fim));corte=fim}}
+    dito+=corte;
+    if(final&&t.slice(dito).trim()){if(!f)f=novaFala();f.add(t.slice(dito));dito=t.length}
+    return t.trim();
+  }
+  try{
+    var t0=Date.now(),ac=window.AbortController?new AbortController():null;to=setTimeout(function(){if(ac)ac.abort()},30000);
+    var r=await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist.slice(-20),contexto:contexto(),stream:true}),signal:ac?ac.signal:undefined});
+    var info={};
+    if(r.ok&&r.body&&/ndjson/.test(r.headers.get('content-type')||'')){
+      var leitor=r.body.getReader(),dec=new TextDecoder(),buf='',acabou=false;
+      var linha=function(s){if(!s.trim())return;var o=JSON.parse(s);if(o.erro)throw new Error(o.erro);if(o.t){bruto+=o.t;chegou(false)}if(o.fim){info=o;acabou=true}};
+      for(;;){var p=await leitor.read();if(p.done)break;buf+=dec.decode(p.value,{stream:true});var ls=buf.split('\n');buf=ls.pop();ls.forEach(linha)}
+      linha(buf);if(!acabou)throw new Error('resposta_interrompida');
+    }else{
+      info=await r.json().catch(function(){return{}});
+      if(!r.ok||!info.texto)throw new Error(info.erro||('http_'+r.status));
+      bruto=info.texto;
+    }
+    clearTimeout(to);
+    console.log('[CAIRO] resposta completa em',Date.now()-t0,'ms (IA:',info.ms,'ms,',info.modelo||'?',')');
+    var t=chegou(true);if(!t)throw new Error('resposta_vazia');
+    hist.push({role:'assistant',content:t});salva();ocupado=false;executa(bruto);estado('');
+    if(f)f.fecha();else if(conversa&&aberto)mic();
+  }catch(e){
+    clearTimeout(to);if(f)calaVoz();
+    ocupado=false;hist.pop();salva();
+    if(esp){esp.className='mg e';esp.textContent=(String(e.message)==='sem_chave')?'O CAIRO ainda não foi ativado neste sistema (falta a chave da IA no servidor).':(e&&e.name==='AbortError')||String(e.message)==='demorou_demais'?'A resposta demorou mais que o normal. Toque em enviar para tentar de novo.':'Não consegui responder agora. Tente novamente em instantes.'}
+    console.warn('[CAIRO]',e);if(conversa&&aberto)setTimeout(mic,1200);
+  }
+  var l=$('#cairo-l');if(l)l.scrollTop=l.scrollHeight;
+}
+setInterval(botao,1500);
+botao();
+window.CCCairo={abrir:abrir,fechar:fechar};
 })();
 </script>
