@@ -27182,7 +27182,7 @@ function css(){if($('#cairo-css'))return;var s=document.createElement('style');s
 '#cairo-m .ct{display:flex;flex-wrap:wrap;gap:6px;padding:6px 10px 0;background:#fff;font-size:.74rem}'+
 '#cairo-m .ct button{border:1px solid #d1d5db;background:#fff;border-radius:14px;padding:4px 10px;cursor:pointer;font-size:.74rem}'+
 '#cairo-m .ct button.on{background:#0f2340;color:#f3d675;border-color:#0f2340}';
-s.textContent+='#cairo-m .cj{height:auto;min-height:340px}#cairo-m .cl,#cairo-m .cf{display:none}#cairo-m .cj.txt{height:85vh}#cairo-m .cj.txt .cl{display:flex}#cairo-m .cj.txt .cf{display:flex}#cairo-m .orb{margin:26px auto 8px;width:120px;height:120px;border-radius:50%;border:4px solid #c9a227;background:#0f2340;font-size:3rem;cursor:pointer;flex:none}#cairo-m .orb.on{background:#dc2626}#cairo-m .st{text-align:center;color:#475569;margin:0 12px 10px}#cairo-m .ac{display:flex;flex-direction:column;gap:6px;padding:0 12px 10px}#cairo-m .ac button{padding:12px;border:0;border-radius:12px;background:#15803d;color:#fff;font-weight:800;cursor:pointer}';
+s.textContent+='#cj-conv,#cj-mic,#cj-orb{display:none!important}#cairo-m .cj{height:auto;min-height:340px}#cairo-m .cl,#cairo-m .cf{display:none}#cairo-m .cj.txt{height:85vh}#cairo-m .cj.txt .cl{display:flex}#cairo-m .cj.txt .cf{display:flex}#cairo-m .orb{margin:26px auto 8px;width:120px;height:120px;border-radius:50%;border:4px solid #c9a227;background:#0f2340;font-size:3rem;cursor:pointer;flex:none}#cairo-m .orb.on{background:#dc2626}#cairo-m .st{text-align:center;color:#475569;margin:0 12px 10px}#cairo-m .ac{display:flex;flex-direction:column;gap:6px;padding:0 12px 10px}#cairo-m .ac button{padding:12px;border:0;border-radius:12px;background:#15803d;color:#fff;font-weight:800;cursor:pointer}';
 document.head.appendChild(s)}
 
 function botao(){
@@ -27197,12 +27197,15 @@ function abrir(){
   var m=document.createElement('div');m.id='cairo-m';
   var nome=cfgG().nome||'Casa Santerini Restaurante';
   m.innerHTML='<div class="cj"><div class="ch"><span>🤖 CAIRO</span><small>'+esc(nome)+'<br>Seu maître</small><button type="button" id="cj-x" aria-label="Fechar">✕</button></div>'+
-  '<button type="button" class="orb" id="cj-orb" aria-label="Falar">🎙️</button><p class="st" id="cairo-st" aria-live="polite">Toque para falar</p><div class="ac" id="cj-ac"></div><div class="cl" id="cairo-l"></div>'+
+  '<button type="button" class="orb" id="cj-orb" aria-label="Falar">🎙️</button><p class="st" id="cairo-st" aria-live="polite"></p><div class="ac" id="cj-ac"></div><div class="cl" id="cairo-l"></div>'+
   '<div class="ct"><button type="button" id="cj-conv">🗣️ Modo conversa</button><button type="button" id="cj-voz" class="on">🔊 Voz</button><button type="button" id="cj-wa">📲 WhatsApp</button><button type="button" id="cj-txt">✍️ Escrever</button><button type="button" id="cj-nova">🗑️ Nova conversa</button></div>'+
   '<div class="cf"><button type="button" id="cj-mic" title="Falar">🎙️</button><input id="cj-in" type="text" placeholder="Escreva ou fale…" autocomplete="off"><button type="button" id="cj-go" title="Enviar">➤</button></div></div>';
   document.body.appendChild(m);
   m.addEventListener('click',function(e){if(e.target===m)fechar()});
   $('#cj-orb').onclick=function(){destrava();if(ouvindo){conversa=false;paraMic();estado('Toque para falar')}else{if(falando)calaVoz();conversa=!!SR;mic()}};
+  /* Sem botão de falar. Se o aparelho parar de escutar, um toque em qualquer parte da janela retoma. */
+  $('#cairo-m .cj').addEventListener('click',function(e){if(e.target.closest('button,input,a'))return;if(SR&&!ouvindo&&!falando&&!ocupado){destrava();conversa=true;mic()}});
+  var parado=0,vigiaMic=setInterval(function(){if(!m.isConnected){clearInterval(vigiaMic);return}parado=(SR&&!ouvindo&&!falando&&!ocupado)?parado+1:0;if(parado===3)estado('Toque na tela para continuar')},1000);
   $('#cj-txt').onclick=function(){$('#cairo-m .cj').classList.toggle('txt')};
   $('#cj-x').onclick=fechar;$('#cj-go').onclick=function(){enviar($('#cj-in').value)};
   $('#cj-in').onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();enviar($('#cj-in').value)}};
@@ -27212,9 +27215,9 @@ function abrir(){
   $('#cj-wa').onclick=function(){whats('')};
   $('#cj-nova').onclick=function(){hist=[];salva();calaVoz();paraMic();$('#cairo-l').innerHTML='';$('#cj-ac').innerHTML='';saudacao()};
   if(!SR){$('#cj-mic').style.display='none';$('#cj-conv').style.display='none';$('#cj-orb').style.display='none';$('#cairo-m .cj').classList.add('txt');estado('')}
-  else{$('#cj-conv').classList.toggle('on',conversa)} /* como no Deville: o microfone só abre no toque */
+  else{conversa=true;$('#cj-conv').classList.add('on')} /* mãos livres: ouve sozinho depois de falar */
   
-  if(hist.length){hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)})}else saudacao();
+  if(hist.length){hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)});if(SR)mic()}else saudacao();
   setTimeout(function(){var i=$('#cj-in');if(i&&!conversa)i.focus()},100);
 }
 function whats(resumo){
@@ -27332,7 +27335,7 @@ function mic(){
     rec.onstart=function(){ouvindo=true;estado('Estou ouvindo…');var o=$('#cj-orb');if(o)o.classList.add('on');var b=$('#cj-mic');if(b)b.classList.add('on')};
     rec.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t};
     rec.onerror=function(e){ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;var c=$('#cj-conv');if(c)c.classList.remove('on');msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
-    rec.onend=function(){ouvindo=false;rotaAudio('playback');var o=$('#cj-orb');if(o)o.classList.remove('on');estado('Toque para falar');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
+    rec.onend=function(){ouvindo=false;rotaAudio('playback');var o=$('#cj-orb');if(o)o.classList.remove('on');estado('');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
     rotaAudio('play-and-record');rec.start()}catch(e){ouvindo=false;rotaAudio('playback')}
 }
 /* iPhone: ouvindo = gravação; falando = alto-falante externo (Audio Session API, iOS 16.4+). Igual ao Deville. */
