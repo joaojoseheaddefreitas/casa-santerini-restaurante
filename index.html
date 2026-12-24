@@ -27212,9 +27212,9 @@ function abrir(){
   $('#cj-wa').onclick=function(){whats('')};
   $('#cj-nova').onclick=function(){hist=[];salva();calaVoz();paraMic();$('#cairo-l').innerHTML='';$('#cj-ac').innerHTML='';saudacao()};
   if(!SR){$('#cj-mic').style.display='none';$('#cj-conv').style.display='none';$('#cj-orb').style.display='none';$('#cairo-m .cj').classList.add('txt');estado('')}
-  else{conversa=true;$('#cj-conv').classList.add('on')}
+  else{$('#cj-conv').classList.toggle('on',conversa)} /* como no Deville: o microfone só abre no toque */
   
-  if(hist.length){hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)});if(SR)mic()}else saudacao();
+  if(hist.length){hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)})}else saudacao();
   setTimeout(function(){var i=$('#cj-in');if(i&&!conversa)i.focus()},100);
 }
 function whats(resumo){
@@ -27291,7 +27291,7 @@ function tocaUrl(url){
     player.onplaying=function(){clearTimeout(vig)};
     player.onended=function(){clearTimeout(vig);ok()};
     player.onerror=function(){clearTimeout(vig);erro(new Error('audio'))};
-    player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){clearTimeout(vig);erro(e)});
+    rotaAudio('playback');player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){clearTimeout(vig);erro(e)});
   });
 }
 /* Fila de fala: cada frase é pedida ao /api/tts assim que chega e tocada na ordem, sempre com a mesma voz. */
@@ -27332,9 +27332,11 @@ function mic(){
     rec.onstart=function(){ouvindo=true;estado('Estou ouvindo…');var o=$('#cj-orb');if(o)o.classList.add('on');var b=$('#cj-mic');if(b)b.classList.add('on')};
     rec.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t};
     rec.onerror=function(e){ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;var c=$('#cj-conv');if(c)c.classList.remove('on');msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
-    rec.onend=function(){ouvindo=false;var o=$('#cj-orb');if(o)o.classList.remove('on');estado('Toque para falar');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
-    rec.start()}catch(e){ouvindo=false}
+    rec.onend=function(){ouvindo=false;rotaAudio('playback');var o=$('#cj-orb');if(o)o.classList.remove('on');estado('Toque para falar');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
+    rotaAudio('play-and-record');rec.start()}catch(e){ouvindo=false;rotaAudio('playback')}
 }
+/* iPhone: ouvindo = gravação; falando = alto-falante externo (Audio Session API, iOS 16.4+). Igual ao Deville. */
+function rotaAudio(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
 function paraMic(){try{rec&&rec.stop()}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');var o=$('#cj-orb');if(o)o.classList.remove('on')}
 
 /* ── conversa com a IA ── */
