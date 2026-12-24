@@ -27192,7 +27192,7 @@ function botao(){
 function estado(t){var e=$('#cairo-st');if(e)e.textContent=t}
 function msg(cls,txt){var l=$('#cairo-l');if(!l)return null;if(cls==='e')estado(txt);var d=document.createElement('div');d.className='mg '+cls;d.textContent=txt;l.appendChild(d);l.scrollTop=l.scrollHeight;return d}
 function abrir(){
-  if(aberto)return;aberto=true;css();destrava();
+  if(aberto)return;aberto=true;vazio=0;css();destrava();pedeMic();
   pedeAudio('Olá.').catch(function(e){console.warn('[CAIRO voz] teste ao abrir falhou: '+e.message)});
   var m=document.createElement('div');m.id='cairo-m';
   var nome=cfgG().nome||'Casa Santerini Restaurante';
@@ -27205,7 +27205,7 @@ function abrir(){
   $('#cj-orb').onclick=function(){destrava();if(ouvindo){conversa=false;paraMic();estado('Toque para falar')}else{if(falando)calaVoz();conversa=!!SR;mic()}};
   $('#cairo-m .cj').classList.add('txt'); /* conversa escrita sempre visível */
   /* Sem botão de falar. Se o aparelho parar de escutar, um toque em qualquer parte da janela retoma. */
-  $('#cairo-m .cj').addEventListener('click',function(e){if(e.target.closest('button,input,a'))return;if(SR&&!ouvindo&&!falando&&!ocupado){destrava();conversa=true;mic()}});
+  $('#cairo-m .cj').addEventListener('click',function(e){if(e.target.closest('button,input,a'))return;if(SR&&!ouvindo&&!falando&&!ocupado){vazio=0;destrava();conversa=true;mic()}});
   var parado=0,vigiaMic=setInterval(function(){if(!m.isConnected){clearInterval(vigiaMic);return}parado=(SR&&!ouvindo&&!falando&&!ocupado)?parado+1:0;if(parado===3)estado('Toque na tela para continuar')},1000);
   $('#cj-txt').onclick=function(){$('#cairo-m .cj').classList.toggle('txt')};
   $('#cj-x').onclick=fechar;$('#cj-go').onclick=function(){enviar($('#cj-in').value)};
@@ -27220,6 +27220,9 @@ function abrir(){
   
   if(hist.length){hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)});if(SR)mic()}else saudacao();
   setTimeout(function(){var i=$('#cj-in');if(i&&!conversa)i.focus()},100);
+}
+function pedeMic(){
+  try{if(SR&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){st.getTracks().forEach(function(t){t.stop()})}).catch(function(){})}catch(e){}
 }
 function whats(resumo){
   var c=cfgG(),n=String(c.whatsapp||c.telefone||'').replace(/\D/g,'');
@@ -27270,7 +27273,7 @@ function frases(t){
   var fim=[];out.forEach(function(x){while(x.length>160){var k=x.lastIndexOf(', ',160);if(k<50)k=x.lastIndexOf(' ',160);if(k<50)k=160;fim.push(x.slice(0,k+1).trim());x=x.slice(k+1).trim()}if(x)fim.push(x)});
   return fim;
 }
-var falando=false,sessao=0,avisouFalha=false;
+var falando=false,sessao=0,avisouFalha=false,vazio=0;
 /* Uma tentativa ao /api/tts, com limite de 10 s. */
 function pedeAudio1(txt,sinal){
   var ac=window.AbortController?new AbortController():null,vig=setTimeout(function(){if(ac)ac.abort()},10000);
@@ -27292,7 +27295,7 @@ function pedeAudio(txt,sinal,n){
 function tocaUrl(url){
   return new Promise(function(ok,erro){
     var vig=setTimeout(function(){erro(new Error('audio_nao_iniciou'))},8000);
-    player.onplaying=function(){clearTimeout(vig)};
+    player.onplaying=function(){clearTimeout(vig);var d=player.duration;vig=setTimeout(ok,(d>0&&isFinite(d)?d*1000:20000)+3000)};
     player.onended=function(){clearTimeout(vig);ok()};
     player.onerror=function(){clearTimeout(vig);erro(new Error('audio'))};
     rotaAudio('playback');player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){clearTimeout(vig);erro(e)});
@@ -27326,25 +27329,27 @@ function novaFala(){
     },
     fecha:function(){cadeia.then(function(){
       if(meu!==sessao)return;falando=false;
-      if(conversa&&aberto)setTimeout(function(){if(meu===sessao&&conversa&&aberto)mic()},300);
+      if(conversa&&aberto)setTimeout(function(){if(meu===sessao&&conversa&&aberto)mic()},700);
     })}
   };
 }
 function mic(){
   if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
-  try{var r=new SR();rec=r;r.lang=lang;r.interimResults=true;r.continuous=false;var fin='',ult='',tm=0,fim=false;
+  try{try{rec&&rec.abort()}catch(e){}try{player.removeAttribute('src');player.load()}catch(e){}var r=new SR();rec=r;r.lang=lang;r.interimResults=true;r.continuous=false;var fin='',ult='',tm=0,fim=false;
     /* Vigia: o Safari às vezes não encerra a escuta nem marca a frase como final. */
     function arma(ms){clearTimeout(tm);tm=setTimeout(function(){try{r.stop()}catch(e){}tm=setTimeout(function(){try{r.abort()}catch(e){}encerra()},1500)},ms)}
     function encerra(){
       if(fim)return;fim=true;clearTimeout(tm);if(rec!==r)return;
       ouvindo=false;rotaAudio('playback');var o=$('#cj-orb');if(o)o.classList.remove('on');estado('');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||ult).trim();
-      if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400);
+      if(t&&aberto){vazio=0;if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado){
+        /* 4 escutas seguidas sem ouvir nada: pausa, para não ficar religando a gravação */
+        if(++vazio<4)setTimeout(mic,900);else{conversa=false;estado('Toque na tela para continuar')}}
     }
     r.onstart=function(){ouvindo=true;estado('Estou ouvindo…');var o=$('#cj-orb');if(o)o.classList.add('on');var b=$('#cj-mic');if(b)b.classList.add('on')};
     r.onresult=function(e){var t='';for(var i=0;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}ult=t;var inp=$('#cj-in');if(inp)inp.value=t;arma(1800)};
     r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){fim=true;clearTimeout(tm);ouvindo=false;conversa=false;msg('e','Toque na tela para continuar. Se o celular pedir o microfone, escolha Permitir.')}};
     r.onend=encerra;
-    ouvindo=true;rotaAudio('play-and-record');r.start();arma(9000)}catch(e){ouvindo=false;rotaAudio('playback')}
+    ouvindo=true;rotaAudio('play-and-record');r.start();arma(8000)}catch(e){ouvindo=false;rotaAudio('playback')}
 }
 /* iPhone: ouvindo = gravação; falando = alto-falante externo (Audio Session API, iOS 16.4+). Igual ao Deville. */
 function rotaAudio(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
