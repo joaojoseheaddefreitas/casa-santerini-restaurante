@@ -27182,7 +27182,7 @@ function css(){if($('#cairo-css'))return;var s=document.createElement('style');s
 '#cairo-m .ct{display:flex;flex-wrap:wrap;gap:6px;padding:6px 10px 0;background:#fff;font-size:.74rem}'+
 '#cairo-m .ct button{border:1px solid #d1d5db;background:#fff;border-radius:14px;padding:4px 10px;cursor:pointer;font-size:.74rem}'+
 '#cairo-m .ct button.on{background:#0f2340;color:#f3d675;border-color:#0f2340}';
-s.textContent+='#cj-conv,#cj-mic,#cj-orb{display:none!important}#cairo-m .cj{height:auto;min-height:340px}#cairo-m .cl,#cairo-m .cf{display:none}#cairo-m .cj.txt{height:85vh}#cairo-m .cj.txt .cl{display:flex}#cairo-m .cj.txt .cf{display:flex}#cairo-m .orb{margin:26px auto 8px;width:120px;height:120px;border-radius:50%;border:4px solid #c9a227;background:#0f2340;font-size:3rem;cursor:pointer;flex:none}#cairo-m .orb.on{background:#dc2626}#cairo-m .st{text-align:center;color:#475569;margin:0 12px 10px}#cairo-m .ac{display:flex;flex-direction:column;gap:6px;padding:0 12px 10px}#cairo-m .ac button{padding:12px;border:0;border-radius:12px;background:#15803d;color:#fff;font-weight:800;cursor:pointer}';
+s.textContent+='#cj-orb{display:none!important}#cairo-m .cj.parado #cj-orb{display:block!important}#cairo-m .cj{height:auto;min-height:340px}#cairo-m .cl,#cairo-m .cf{display:none}#cairo-m .cj.txt{height:85vh}#cairo-m .cj.txt .cl{display:flex}#cairo-m .cj.txt .cf{display:flex}#cairo-m .orb{margin:26px auto 8px;width:120px;height:120px;border-radius:50%;border:4px solid #c9a227;background:#0f2340;font-size:3rem;cursor:pointer;flex:none}#cairo-m .orb.on{background:#dc2626}#cairo-m .st{text-align:center;color:#475569;margin:0 12px 10px}#cairo-m .ac{display:flex;flex-direction:column;gap:6px;padding:0 12px 10px}#cairo-m .ac button{padding:12px;border:0;border-radius:12px;background:#15803d;color:#fff;font-weight:800;cursor:pointer}';
 document.head.appendChild(s)}
 
 function botao(){
@@ -27206,11 +27206,11 @@ function abrir(){
   $('#cairo-m .cj').classList.add('txt'); /* conversa escrita sempre visível */
   /* Sem botão de falar. Se o aparelho parar de escutar, um toque em qualquer parte da janela retoma. */
   $('#cairo-m .cj').addEventListener('click',function(e){if(e.target.closest('button,input,a'))return;if(SR&&!ouvindo&&!falando&&!ocupado){destrava();conversa=true;mic()}});
-  var parado=0,vigiaMic=setInterval(function(){if(!m.isConnected){clearInterval(vigiaMic);return}parado=(SR&&!ouvindo&&!falando&&!ocupado)?parado+1:0;if(parado===3)estado('Toque na tela para continuar')},1000);
+  var parado=0,vigiaMic=setInterval(function(){if(!m.isConnected){clearInterval(vigiaMic);return}parado=(SR&&!ouvindo&&!ocupado&&(!falando||player.paused))?parado+1:0;var cx=$('#cairo-m .cj');if(cx)cx.classList.toggle('parado',parado>=4);var st=$('#cairo-st');if(ouvindo)estado('Estou ouvindo…');else if(parado===4)estado('Toque no microfone para continuar');else if(st&&st.textContent==='Estou ouvindo…')estado('')},1000);
   $('#cj-txt').onclick=function(){$('#cairo-m .cj').classList.toggle('txt')};
   $('#cj-x').onclick=fechar;$('#cj-go').onclick=function(){enviar($('#cj-in').value)};
   $('#cj-in').onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();enviar($('#cj-in').value)}};
-  $('#cj-mic').onclick=function(){ouvindo?paraMic():mic()};
+  $('#cj-mic').onclick=function(){if(ouvindo){paraMic();return}if(falando)calaVoz();mic()};
   $('#cj-voz').onclick=function(){voz=!voz;this.classList.toggle('on',voz);if(!voz)calaVoz()};
   $('#cj-conv').onclick=function(){conversa=!conversa;this.classList.toggle('on',conversa);if(conversa){voz=true;$('#cj-voz').classList.add('on');mic()}else paraMic()};
   $('#cj-wa').onclick=function(){whats('')};
@@ -27292,6 +27292,7 @@ function pedeAudio(txt,sinal,n){
 function tocaUrl(url){
   return new Promise(function(ok,erro){
     var vig=setTimeout(function(){erro(new Error('audio_nao_iniciou'))},8000);
+    /* se o áudio parar sem avisar que terminou, segue em frente em vez de travar */
     var s=sessao,pos=-1,igual=0,olho=setInterval(function(){
       if(s!==sessao){clearInterval(olho);return}
       if(pos<0&&!(player.currentTime>0))return;
@@ -27339,16 +27340,14 @@ function novaFala(){
 }
 function mic(){
   if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
-  try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='',ouvido='',este=rec,feito=false,vg;
-    var arma=function(ms){clearTimeout(vg);vg=setTimeout(function(){try{este.stop()}catch(x){}vg=setTimeout(function(){try{este.abort()}catch(x){}encerra()},1500)},ms)};
-    rec.onstart=function(){ouvindo=true;var b=$('#cj-mic');if(b)b.classList.add('on');var o=$('#cj-orb');if(o)o.classList.add('on');estado('Estou ouvindo…')};
-    rec.onresult=function(e){var t='';for(var i=0;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}ouvido=t;var inp=$('#cj-in');if(inp)inp.value=t;arma(2500)};
+  try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='';
+    rec.onstart=function(){ouvindo=true;var b=$('#cj-mic');if(b)b.classList.add('on')};
+    rec.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t};
     rec.onerror=function(e){ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;var c=$('#cj-conv');if(c)c.classList.remove('on');msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
-    var encerra=function(){if(feito)return;feito=true;clearTimeout(vg);if(este!==rec||este.descarta)return;ouvindo=false;var o=$('#cj-orb');if(o)o.classList.remove('on');estado('');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||ouvido).trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
-    rec.onend=encerra;
-    rec.start();arma(12000)}catch(e){ouvindo=false;if(conversa&&aberto)setTimeout(mic,1000)}
+    rec.onend=function(){ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
+    rec.start()}catch(e){ouvindo=false}
 }
-function paraMic(){try{if(rec){rec.descarta=true;rec.abort()}}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
+function paraMic(){try{rec&&rec.stop()}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
 
 /* ── conversa com a IA ── */
 function endpoint(){var c=cfgG();return '/api/cairo-santerini'}
