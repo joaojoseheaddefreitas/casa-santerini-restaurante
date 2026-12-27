@@ -6,7 +6,7 @@
    Português usa sempre a mesma voz (AntonioNeural), mesmo que a IA marque pt-PT.
    Observação: usa o serviço "Ler em voz alta" do Edge, que não é uma API oficial para terceiros;
    se ele falhar, o index.html cai automaticamente na voz do navegador. */
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
 const MAX_CHARS = 600, TIMEOUT_MS = 4500, ORCAMENTO_MS = 9000; /* texto curto por frase; 2 tentativas cabem em 9 s */
 const RITMO = '+5%', TOM = '-1%';
@@ -101,7 +101,7 @@ function motivo(e) {
   try { return JSON.stringify(e).slice(0, 300); } catch (x) { return String(e).slice(0, 300); }
 }
 
-export default async (req, res) => {
+module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ erro: 'metodo_invalido' });
   const origem = req.headers && req.headers.origin;
