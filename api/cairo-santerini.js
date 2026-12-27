@@ -35,38 +35,60 @@ export default async function handler(req, res) {
   const msgs = messages.slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content).slice(0, 2000) }));
   while (msgs[0]?.role === 'assistant') msgs.shift();
   const t0 = Date.now();
-  const modelo = process.env.CAIRO_MODEL || (gk ? 'gemini-3.5-flash-lite' : 'claude-haiku-5-5');
+  // Como no Deville: se um modelo falhar ou ficar mudo, passa sozinho para o reserva.
+  const modelos = [...new Set(gk ? [process.env.CAIRO_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'] : [process.env.CAIRO_MODEL || 'claude-haiku-5-5'])].filter(Boolean);
+  const NIVEL = { 'gemini-3.5-flash-lite': 'minimal', 'gemini-3.8-flash': 'low' };
   const escreve = o => res.write(JSON.stringify(o) + '\n');
-  try {
-    const r = gk
-      ? await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:streamGenerateContent?alt=sse`, {
-          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: msgs.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })), generationConfig: { maxOutputTokens: 1500 } }) })
-      : await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': ak, 'anthropic-version': '2023-06-01' },
-          body: JSON.stringify({ model: modelo, max_tokens: 700, system, messages: msgs, stream: true }) });
-    if (!r.ok) throw new Error(`ia_${r.status} ${(await r.text()).slice(0, 300)}`);
-    res.setHeader('content-type', stream ? 'application/x-ndjson; charset=utf-8' : 'application/json');
-    let buf = '', texto = '';
-    const dec = new TextDecoder();
-    for await (const parte of r.body) {
-      buf += dec.decode(parte, { stream: true });
-      const linhas = buf.split('\n'); buf = linhas.pop();
-      for (const l of linhas) {
-        if (!l.startsWith('data:')) continue;
-        const d = JSON.parse(l.slice(5));
+  let texto = '';
+  async function pede(modelo, comNivel) {
+    const ac = new AbortController();
+    let vigia;
+    const arma = () => { clearTimeout(vigia); vigia = setTimeout(() => ac.abort(), 8000); }; // 8 s sem chegar nada
+    arma();
+    try {
+      const r = gk
+        ? await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:streamGenerateContent?alt=sse`, {
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, signal: ac.signal,
+            body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: msgs.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })), generationConfig: { maxOutputTokens: 1500, ...(comNivel && NIVEL[modelo] ? { thinkingConfig: { thinkingLevel: NIVEL[modelo] } } : {}) } }) })
+        : await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': ak, 'anthropic-version': '2023-06-01' }, signal: ac.signal,
+            body: JSON.stringify({ model: modelo, max_tokens: 700, system, messages: msgs, stream: true }) });
+      if (!r.ok) { const e = new Error(`ia_${r.status} ${(await r.text()).slice(0, 300)}`); e.status = r.status; throw e; }
+      let buf = '';
+      const dec = new TextDecoder();
+      const linha = l => {
+        if (!l.startsWith('data:')) return;
+        let d; try { d = JSON.parse(l.slice(5)); } catch { return; }
         const t = gk ? (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('') : (d.delta?.text || '');
-        if (!t) continue;
+        if (!t) return;
+        if (stream && !res.headersSent) res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
         texto += t;
         if (stream) escreve({ t });
+      };
+      for await (const parte of r.body) {
+        arma();
+        buf += dec.decode(parte, { stream: true });
+        const linhas = buf.split('\n'); buf = linhas.pop();
+        linhas.forEach(l => linha(l.trim()));
       }
-    }
-    if (!stream) return res.end(JSON.stringify({ texto, ms: Date.now() - t0, modelo }));
-    escreve({ fim: true, ms: Date.now() - t0, modelo });
-    res.end();
-  } catch (e) {
-    console.error('[cairo-santerini]', e.message);
-    if (res.headersSent) { escreve({ erro: 'ia_indisponivel' }); return res.end(); }
-    res.status(502).json({ erro: 'ia_indisponivel' });
+      linha(buf.trim());
+      if (!texto) throw new Error('resposta_vazia');
+    } finally { clearTimeout(vigia); }
   }
+  let ultimo;
+  for (const modelo of modelos) {
+    try {
+      try { await pede(modelo, true); }
+      catch (e) { if (e.status !== 400 || texto) throw e; await pede(modelo, false); }
+      if (!stream) return res.status(200).json({ texto, ms: Date.now() - t0, modelo });
+      escreve({ fim: true, ms: Date.now() - t0, modelo });
+      return res.end();
+    } catch (e) {
+      ultimo = e;
+      console.error('[cairo-santerini]', modelo, e.message);
+      if (texto) break; // já começou a responder: não troca de modelo no meio da frase
+    }
+  }
+  if (res.headersSent) { escreve({ erro: 'ia_indisponivel' }); return res.end(); }
+  res.status(502).json({ erro: 'ia_indisponivel', detalhe: String(ultimo?.message || '').slice(0, 200) });
 }
