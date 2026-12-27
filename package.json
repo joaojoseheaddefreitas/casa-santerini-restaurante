@@ -1,4 +1,10 @@
 {
-  "type": "module",
-  "dependencies": { "msedge-tts": "2.1.1" }
+  "name": "cookcontrol-santerini",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CookControl — funções da Vercel (CAIRO: chat e voz)",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
+  }
 }
