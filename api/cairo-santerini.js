@@ -43,7 +43,7 @@ export default async function handler(req, res) {
   async function pede(modelo, comNivel) {
     const ac = new AbortController();
     let vigia;
-    const arma = () => { clearTimeout(vigia); vigia = setTimeout(() => ac.abort(), 8000); }; // 8 s sem chegar nada
+    const arma = () => { clearTimeout(vigia); vigia = setTimeout(() => ac.abort(), texto ? 8000 : 4000); }; // 4 s para começar, 8 s entre pedaços
     arma();
     try {
       const r = gk
