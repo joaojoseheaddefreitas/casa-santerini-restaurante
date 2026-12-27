@@ -27183,6 +27183,7 @@ function css(){if($('#cairo-css'))return;var s=document.createElement('style');s
 '#cairo-m .ct button{border:1px solid #d1d5db;background:#fff;border-radius:14px;padding:4px 10px;cursor:pointer;font-size:.74rem}'+
 '#cairo-m .ct button.on{background:#0f2340;color:#f3d675;border-color:#0f2340}';
 s.textContent+='#cj-conv,#cj-mic,#cj-orb{display:none!important}#cairo-m .cj{height:auto;min-height:340px}#cairo-m .cl,#cairo-m .cf{display:none}#cairo-m .cj.txt{height:85vh}#cairo-m .cj.txt .cl{display:flex}#cairo-m .cj.txt .cf{display:flex}#cairo-m .orb{margin:26px auto 8px;width:120px;height:120px;border-radius:50%;border:4px solid #c9a227;background:#0f2340;font-size:3rem;cursor:pointer;flex:none}#cairo-m .orb.on{background:#dc2626}#cairo-m .st{text-align:center;color:#475569;margin:0 12px 10px}#cairo-m .ac{display:flex;flex-direction:column;gap:6px;padding:0 12px 10px}#cairo-m .ac button{padding:12px;border:0;border-radius:12px;background:#15803d;color:#fff;font-weight:800;cursor:pointer}';
+s.textContent+='#cairo-m{z-index:2147483647}#cairo-m .ch{flex:none}#cairo-m #cj-x{font-size:.95rem;font-weight:800;border:2px solid #f3d675;border-radius:20px;padding:8px 14px;white-space:nowrap}#cairo-m .cj,#cairo-m .cj.txt{max-height:calc(100vh - 56px);max-height:calc(100dvh - 56px)}';
 document.head.appendChild(s)}
 
 function botao(){
@@ -27192,15 +27193,16 @@ function botao(){
 function estado(t){var e=$('#cairo-st');if(e)e.textContent=t}
 function msg(cls,txt){var l=$('#cairo-l');if(!l)return null;if(cls==='e')estado(txt);var d=document.createElement('div');d.className='mg '+cls;d.textContent=txt;l.appendChild(d);l.scrollTop=l.scrollHeight;return d}
 function abrir(){
-  if(aberto)return;aberto=true;css();destrava();
+  if(aberto)return;aberto=true;css();destrava();if(IOS&&window.speechSynthesis){try{speechSynthesis.speak(new SpeechSynthesisUtterance(' '))}catch(e){}}
   pedeAudio('Olá.').catch(function(e){console.warn('[CAIRO voz] teste ao abrir falhou: '+e.message)});
   var m=document.createElement('div');m.id='cairo-m';
   var nome=cfgG().nome||'Casa Santerini Restaurante';
-  m.innerHTML='<div class="cj"><div class="ch"><span>🤖 CAIRO</span><small>'+esc(nome)+'<br>Seu maître</small><button type="button" id="cj-x" aria-label="Fechar">✕</button></div>'+
+  m.innerHTML='<div class="cj"><div class="ch"><span>🤖 CAIRO</span><small>'+esc(nome)+'<br>Seu maître · versão 4</small><button type="button" id="cj-x" aria-label="Voltar ao cardápio">✕ Voltar</button></div>'+
   '<button type="button" class="orb" id="cj-orb" aria-label="Falar">🎙️</button><p class="st" id="cairo-st" aria-live="polite"></p><div class="ac" id="cj-ac"></div><div class="cl" id="cairo-l"></div>'+
   '<div class="ct"><button type="button" id="cj-conv">🗣️ Modo conversa</button><button type="button" id="cj-voz" class="on">🔊 Voz</button><button type="button" id="cj-wa">📲 WhatsApp</button><button type="button" id="cj-txt">✍️ Escrever</button><button type="button" id="cj-nova">🗑️ Nova conversa</button></div>'+
   '<div class="cf"><button type="button" id="cj-mic" title="Falar">🎙️</button><input id="cj-in" type="text" placeholder="Escreva ou fale…" autocomplete="off"><button type="button" id="cj-go" title="Enviar">➤</button></div></div>';
   document.body.appendChild(m);
+  try{history.pushState({cairo:1},'')}catch(e){}
   m.addEventListener('click',function(e){if(e.target===m)fechar()});
   $('#cj-orb').onclick=function(){destrava();if(ouvindo){conversa=false;paraMic();estado('Toque para falar')}else{if(falando)calaVoz();conversa=!!SR;mic()}};
   $('#cairo-m .cj').classList.add('txt'); /* conversa escrita sempre visível */
@@ -27246,7 +27248,8 @@ function saudacao(){
   var h=new Date().getHours(),t=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'! Seja muito bem-vindo à Casa Santerini. Eu sou o Cairo, seu maître. É um prazer receber você. Posso sugerir um prato especial, ou você prefere reservar uma mesa ou um evento?';
   msg('a',t);hist.push({role:'assistant',content:t});salva();lang='pt-BR';var f=novaFala();f.add(t);f.fecha();
 }
-function fechar(){aberto=false;conversa=false;calaVoz();paraMic();var m=$('#cairo-m');if(m)m.remove()}
+window.addEventListener('popstate',function(){if(aberto)fechar()});
+function fechar(){ocupado=false;aberto=false;conversa=false;calaVoz();paraMic();var m=$('#cairo-m');if(m)m.remove()}
 
 var narrando=false;
 /* ── voz ── um único locutor (pt-BR-AntonioNeural via /api/tts) do começo ao fim. Nunca usa a voz do navegador. */
@@ -27338,27 +27341,37 @@ function novaFala(){
     })}
   };
 }
+/* iPhone (iOS 27, falha WebKit 321436): depois da 1ª escuta o microfone fica "surdo". Contorno relatado:
+   falar uma frase curta pelo speechSynthesis antes de cada escuta e nunca cortar a sessão (sem abort/stop). */
+var IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),preparando=false;
 function mic(){
-  if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
+  if(!SR||ouvindo||ocupado||!aberto||falando||preparando)return;
+  if(!IOS||!window.speechSynthesis)return escuta();
+  preparando=true;var foi=false,u=new SpeechSynthesisUtterance(/^en/i.test(lang)?'Go.':/^es/i.test(lang)?'Dime.':/^it/i.test(lang)?'Dimmi.':'Pode falar.');u.lang=lang;
+  function vai(){if(foi)return;foi=true;preparando=false;if(aberto&&!ocupado&&!falando)escuta()}
+  u.onend=u.onerror=vai;setTimeout(vai,3000);try{speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){vai()}
+}
+function escuta(){
+  if(ouvindo)return;calaVoz();
   var r,txt='',feito=false,vg=null;
   /* Não depende do celular avisar que a fala acabou: envia após uma pausa curta. */
   function fim(){
     if(feito)return;feito=true;clearTimeout(vg);
     if(r!==rec||r.descarta)return;
-    ouvindo=false;try{r.abort()}catch(e){}
+    ouvindo=false;if(!IOS){try{r.abort()}catch(e){}}
     var inp=$('#cj-in');if(inp)inp.placeholder='Escreva ou fale…';var bt=$('#cj-mic');if(bt)bt.classList.remove('on');
     var t=txt.trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400);
   }
   try{r=rec=new SR();r.lang=lang;r.interimResults=true;r.continuous=false;
     r.onstart=function(){ouvindo=true;var i=$('#cj-in');if(i)i.placeholder='🎙️ Estou ouvindo…';estado('🎙️ Estou ouvindo…')};
     r.onresult=function(e){if(feito||r!==rec)return;var t='',pronto=true;for(var i=0;i<e.results.length;i++){t+=e.results[i][0].transcript;if(!e.results[i].isFinal)pronto=false}
-      txt=t;var inp=$('#cj-in');if(inp)inp.value=t;clearTimeout(vg);vg=setTimeout(fim,pronto?200:1100)};
+      txt=t;var inp=$('#cj-in');if(inp)inp.value=t;clearTimeout(vg);vg=setTimeout(fim,IOS?2500:pronto?200:1100)};
     r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;feito=true;clearTimeout(vg);ouvindo=false;msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
     r.onend=fim;
-    r.start();ouvindo=true;vg=setTimeout(fim,9000);
+    r.start();ouvindo=true;vg=setTimeout(fim,IOS?20000:9000);
   }catch(e){ouvindo=false;clearTimeout(vg);if(conversa&&aberto)setTimeout(mic,700)} /* microfone ainda ocupado: tenta de novo */
 }
-function paraMic(){try{if(rec){rec.descarta=true;rec.abort()}}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
+function paraMic(){try{if(rec){rec.descarta=true;if(!IOS)rec.abort()}}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
 
 /* ── conversa com a IA ── */
 function endpoint(){var c=cfgG();return '/api/cairo-santerini'}
@@ -27366,6 +27379,7 @@ async function enviar(txt){
   txt=String(txt||'').trim();if(!txt||ocupado)return;
   destrava();var inp=$('#cj-in');if(inp)inp.value='';calaVoz();paraMic();
   $('#cj-ac').innerHTML='';estado('Um instante…');msg('u',txt);hist.push({role:'user',content:txt});salva();ocupado=true;
+  var t1=Date.now(),rel=setInterval(function(){if(!ocupado){clearInterval(rel);return}estado('Pensando… '+Math.round((Date.now()-t1)/1000)+' s')},1000);
   var esp=msg('a','…'),f=null,bruto='',dito=0,to=null;
   var RL=/\[\[lang:([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,4})?)\]\]/;
   /* mostra o texto que já chegou e manda para a voz cada frase completa */
