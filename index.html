@@ -27292,11 +27292,18 @@ function pedeAudio(txt,sinal,n){
 }
 function tocaUrl(url){
   return new Promise(function(ok,erro){
-    var vig=setTimeout(function(){erro(new Error('audio_nao_iniciou'))},8000);
+    var s=sessao,pos=-1,igual=0,olho=null,vig=setTimeout(function(){fim();erro(new Error('audio_nao_iniciou'))},5000);
+    function fim(){clearTimeout(vig);clearInterval(olho)}
+    olho=setInterval(function(){
+      if(s!==sessao){clearInterval(olho);return}
+      if(pos<0&&!(player.currentTime>0))return;
+      igual=player.currentTime===pos?igual+1:0;pos=player.currentTime;
+      if(player.ended||igual>=4){fim();ok()}
+    },500);
     player.onplaying=function(){clearTimeout(vig)};
-    player.onended=function(){clearTimeout(vig);ok()};
-    player.onerror=function(){clearTimeout(vig);erro(new Error('audio'))};
-    player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){clearTimeout(vig);erro(e)});
+    player.onended=function(){fim();ok()};
+    player.onerror=function(){fim();erro(new Error('audio'))};
+    player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){fim();erro(e)});
   });
 }
 /* Fila de fala: cada frase é pedida ao /api/tts assim que chega e tocada na ordem, sempre com a mesma voz. */
@@ -27333,14 +27340,25 @@ function novaFala(){
 }
 function mic(){
   if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
-  try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='';
-    rec.onstart=function(){ouvindo=true;var i=$('#cj-in');if(i)i.placeholder='🎙️ Estou ouvindo…';var b=$('#cj-mic');if(b)b.classList.add('on')};
-    rec.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t};
-    rec.onerror=function(e){ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;var c=$('#cj-conv');if(c)c.classList.remove('on');msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
-    rec.onend=function(){ouvindo=false;var i=$('#cj-in');if(i)i.placeholder='Escreva ou fale…';var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
-    rec.start()}catch(e){ouvindo=false}
+  var r,txt='',feito=false,vg=null;
+  /* Não depende do celular avisar que a fala acabou: envia após uma pausa curta. */
+  function fim(){
+    if(feito)return;feito=true;clearTimeout(vg);
+    if(r!==rec||r.descarta)return;
+    ouvindo=false;try{r.abort()}catch(e){}
+    var inp=$('#cj-in');if(inp)inp.placeholder='Escreva ou fale…';var bt=$('#cj-mic');if(bt)bt.classList.remove('on');
+    var t=txt.trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400);
+  }
+  try{r=rec=new SR();r.lang=lang;r.interimResults=true;r.continuous=false;
+    r.onstart=function(){ouvindo=true;var i=$('#cj-in');if(i)i.placeholder='🎙️ Estou ouvindo…';estado('🎙️ Estou ouvindo…')};
+    r.onresult=function(e){if(feito||r!==rec)return;var t='',pronto=true;for(var i=0;i<e.results.length;i++){t+=e.results[i][0].transcript;if(!e.results[i].isFinal)pronto=false}
+      txt=t;var inp=$('#cj-in');if(inp)inp.value=t;clearTimeout(vg);vg=setTimeout(fim,pronto?200:1100)};
+    r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;feito=true;clearTimeout(vg);ouvindo=false;msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
+    r.onend=fim;
+    r.start();ouvindo=true;vg=setTimeout(fim,9000);
+  }catch(e){ouvindo=false;clearTimeout(vg);if(conversa&&aberto)setTimeout(mic,700)} /* microfone ainda ocupado: tenta de novo */
 }
-function paraMic(){try{rec&&rec.stop()}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
+function paraMic(){try{if(rec){rec.descarta=true;rec.abort()}}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
 
 /* ── conversa com a IA ── */
 function endpoint(){var c=cfgG();return '/api/cairo-santerini'}
