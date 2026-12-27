@@ -27292,10 +27292,17 @@ function pedeAudio(txt,sinal,n){
 function tocaUrl(url){
   return new Promise(function(ok,erro){
     var vig=setTimeout(function(){erro(new Error('audio_nao_iniciou'))},8000);
+    var s=sessao,pos=-1,igual=0,olho=setInterval(function(){
+      if(s!==sessao){clearInterval(olho);return}
+      if(pos<0&&!(player.currentTime>0))return;
+      igual=player.currentTime===pos?igual+1:0;pos=player.currentTime;
+      if(player.ended||igual>=3){fim();ok()}
+    },1000);
+    function fim(){clearTimeout(vig);clearInterval(olho)}
     player.onplaying=function(){clearTimeout(vig)};
-    player.onended=function(){clearTimeout(vig);ok()};
-    player.onerror=function(){clearTimeout(vig);erro(new Error('audio'))};
-    player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){clearTimeout(vig);erro(e)});
+    player.onended=function(){fim();ok()};
+    player.onerror=function(){fim();erro(new Error('audio'))};
+    player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){fim();erro(e)});
   });
 }
 /* Fila de fala: cada frase é pedida ao /api/tts assim que chega e tocada na ordem, sempre com a mesma voz. */
@@ -27332,14 +27339,16 @@ function novaFala(){
 }
 function mic(){
   if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
-  try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='';
+  try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='',ouvido='',este=rec,feito=false,vg;
+    var arma=function(ms){clearTimeout(vg);vg=setTimeout(function(){try{este.stop()}catch(x){}vg=setTimeout(function(){try{este.abort()}catch(x){}encerra()},1500)},ms)};
     rec.onstart=function(){ouvindo=true;var b=$('#cj-mic');if(b)b.classList.add('on');var o=$('#cj-orb');if(o)o.classList.add('on');estado('Estou ouvindo…')};
-    rec.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t};
+    rec.onresult=function(e){var t='';for(var i=0;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}ouvido=t;var inp=$('#cj-in');if(inp)inp.value=t;arma(2500)};
     rec.onerror=function(e){ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;var c=$('#cj-conv');if(c)c.classList.remove('on');msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
-    rec.onend=function(){ouvindo=false;var o=$('#cj-orb');if(o)o.classList.remove('on');estado('');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
-    rec.start()}catch(e){ouvindo=false}
+    var encerra=function(){if(feito)return;feito=true;clearTimeout(vg);if(este!==rec||este.descarta)return;ouvindo=false;var o=$('#cj-orb');if(o)o.classList.remove('on');estado('');var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||ouvido).trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,400)};
+    rec.onend=encerra;
+    rec.start();arma(12000)}catch(e){ouvindo=false;if(conversa&&aberto)setTimeout(mic,1000)}
 }
-function paraMic(){try{rec&&rec.stop()}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
+function paraMic(){try{if(rec){rec.descarta=true;rec.abort()}}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
 
 /* ── conversa com a IA ── */
 function endpoint(){var c=cfgG();return '/api/cairo-santerini'}
