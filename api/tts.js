@@ -1,8 +1,15 @@
-/* CAIRO Santerini — voz (Edge TTS), mesmo método do Deville: conexão reaproveitada, limite de tempo e nova tentativa. {texto,lang} -> {audioContent} */
+/* CAIRO — voz falada (Vercel Serverless Function) com vozes neurais do Microsoft Edge (pacote msedge-tts).
+   Sem chave e sem cartão. Entrada: { texto, lang }   Saída: { audioContent } (MP3 em base64).
+   Voz masculina única, clara e calorosa: pt-BR-AntonioNeural, tom -1%, ritmo +5% (travados no código), MP3 leve 24 kHz/48 kbps.
+   Nunca troca de locutor: em falha pontual repete a síntese com conexão limpa; o index.html também repete o pedido.
+   A conexão com o serviço é reaproveitada entre chamadas enquanto a função estiver "quente".
+   Português usa sempre a mesma voz (AntonioNeural), mesmo que a IA marque pt-PT.
+   Observação: usa o serviço "Ler em voz alta" do Edge, que não é uma API oficial para terceiros;
+   se ele falhar, o index.html cai automaticamente na voz do navegador. */
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
 const MAX_CHARS = 600, TIMEOUT_MS = 4500, ORCAMENTO_MS = 9000; /* texto curto por frase; 2 tentativas cabem em 9 s */
-const RITMO = '+8%', VOLUME = '+50%';
+const RITMO = '+5%', TOM = '-1%';
 const FORMATO = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3; /* audio-24khz-48kbitrate-mono-mp3 */
 const LANG_PADRAO = { pt: 'pt-BR', en: 'en-US', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', cmn: 'zh-CN', ru: 'ru-RU', nl: 'nl-NL' };
 const VOZES = {
@@ -57,7 +64,7 @@ function sintetizaCom(voz, texto, limite) {
     timer = setTimeout(() => { descarta(voz, c); fim(reject, new Error('timeout')); }, limite || TIMEOUT_MS);
     try {
       await c.pronta;
-      const { audioStream } = c.tts.toStream(xmlEscape(texto), { rate: RITMO, volume: VOLUME });
+      const { audioStream } = c.tts.toStream(xmlEscape(texto), { rate: RITMO, pitch: TOM });
       const partes = [];
       audioStream.on('data', d => partes.push(d));
       audioStream.on('error', e => { descarta(voz, c); fim(reject, e); });
@@ -94,7 +101,7 @@ function motivo(e) {
   try { return JSON.stringify(e).slice(0, 300); } catch (x) { return String(e).slice(0, 300); }
 }
 
-export default async function handler(req, res) {
+export default async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ erro: 'metodo_invalido' });
   const origem = req.headers && req.headers.origin;
@@ -115,4 +122,4 @@ export default async function handler(req, res) {
     console.error('[CAIRO tts] falhou', voz, detalhe);
     return res.status(502).json({ erro: 'tts_indisponivel', detalhe, voz });
   }
-}
+};
