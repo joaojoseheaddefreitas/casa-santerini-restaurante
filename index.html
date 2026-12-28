@@ -27196,7 +27196,7 @@ function abrir(){
   
   var m=document.createElement('div');m.id='cairo-m';
   var nome=cfgG().nome||'Casa Santerini Restaurante';
-  m.innerHTML='<div class="cj"><div class="ch"><span>🤖 CAIRO</span><small>'+esc(nome)+'<br>Seu métri · versão 21<span id="cj-t"></span></small><button type="button" id="cj-x" aria-label="Voltar ao cardápio">✕ Voltar</button></div>'+
+  m.innerHTML='<div class="cj"><div class="ch"><span>🤖 CAIRO</span><small>'+esc(nome)+'<br>Seu métri · versão 22<span id="cj-t"></span></small><button type="button" id="cj-x" aria-label="Voltar ao cardápio">✕ Voltar</button></div>'+
   '<div class="cl" id="cairo-l"></div><div id="cairo-st" aria-live="polite" style="text-align:center;font-size:.78rem;color:#475569;padding:4px 10px"></div><div id="cj-ac"></div>'+
   '<div class="ct"><button type="button" id="cj-conv">🗣️ Modo conversa</button><button type="button" id="cj-voz" class="on">🔊 Voz</button><button type="button" id="cj-wa">📲 WhatsApp</button><button type="button" id="cj-nova">🗑️ Nova conversa</button></div>'+
   '<div class="cf"><button type="button" id="cj-mic" title="Falar">🎙️</button><input id="cj-in" type="text" placeholder="Escreva ou fale…" autocomplete="off"><button type="button" id="cj-go" title="Enviar">➤</button></div></div>';
@@ -27241,9 +27241,10 @@ function executa(bruto){
   });
 }
 function saudacao(){
-  var h=new Date().getHours(),t=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'! Eu sou o Cairo, seu métri. Como posso ajudar?';
+  var h=new Date().getHours(),t=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'! Seja muito bem-vindo à Casa Santerini. Eu sou o Cairo, o seu métri. Posso sugerir os pratos da casa, contar as promoções do dia, anotar o seu pedido e cuidar de reservas e eventos. Me diga: o que vai ser hoje?';
   msg('a',t);hist.push({role:'assistant',content:t});salva();lang='pt-BR';
-  mic(); /* abre o microfone no próprio toque; a saudação fica escrita */
+  mic(); /* abre o microfone no próprio toque */
+  var f=novaFala();f.add(t);f.fecha();
 }
 function fechar(){ocupado=false;aberto=false;conversa=false;calaVoz();paraMic();var m=$('#cairo-m');if(m)m.remove()}
 var narrando=false;
@@ -27373,11 +27374,11 @@ function mic(){
 /* Recebe o microfone em pedaços: detecta o começo e o fim da fala do cliente. */
 function bloco(m,d){
   var ms=d.length/m.ctx.sampleRate*1000,s=0;for(var i=0;i<d.length;i++)s+=d[i]*d[i];
-  var v=Math.sqrt(s/d.length),limiar=soando?Math.max(m.piso*3,0.05,m.eco*2.2):Math.max(m.piso*3,0.02);
+  var v=Math.sqrt(s/d.length),limiar=soando?Math.max(m.piso*3,0.09,m.eco*2.5):Math.max(m.piso*3,0.02);
   if(!m.fala){
     m.pre.push(d);if(m.pre.length>12)m.pre.shift();
     if(v>limiar)m.voz+=ms;else{m.voz=0;m.piso+=(v-m.piso)*(v<m.piso?0.3:0.02);if(soando)m.eco+=(v-m.eco)*0.1;else m.eco=0}
-    if(m.voz<(soando?300:120))return;
+    if(m.voz<(soando?450:150))return;
     clearTimeout(espera);
     var continua=!soando&&aberta; /* ainda não respondemos: é a continuação da mesma resposta */
     if(falando||ocupado)interrompe();
@@ -27388,10 +27389,10 @@ function bloco(m,d){
   m.fala.push(d);m.dur+=ms;m.min=Math.min(m.min,v);
   m.pico=Math.max(m.pico,v);
   if(v<Math.max(m.piso*2,0.014,m.pico*0.25))m.sil+=ms;else m.sil=0;
-  if(m.sil<800&&m.dur<12000)return;
+  if(m.sil<1100&&m.dur<12000)return;
   if(m.dur>=12000)m.piso=Math.max(m.piso,m.min); /* ruído constante: recalibra */
   var f=(m.pend||[]).concat(m.fala).slice(-700);m.fala=null;m.voz=0;m.pend=f;
-  enviar('',wav(f,m.ctx.sampleRate));
+  ouvir(wav(f,m.ctx.sampleRate));
 }
 /* Junta os pedaços em WAV 16 kHz mono, em base64. */
 function wav(partes,taxa){
@@ -27409,16 +27410,27 @@ function paraMic(){clearTimeout(espera);var m=rec;rec=null;ouvindo=false;if(m){t
 
 /* ── conversa com a IA ── */
 function endpoint(){return '/api/cairo-santerini'}
-async function enviar(txt,audio,fim){
-  txt=String(txt||'').trim();if((!txt&&!audio)||ocupado)return;
-  destrava();$('#cj-ac').innerHTML='';var inp=$('#cj-in');if(inp){inp.value='';inp.blur()}conversa=!!SR;calaVoz();var meu=++turno;tPergunta=Date.now();tIA=0;estado('Pensando…');
-  var meuTxt=msg('u',txt||'🎙️ …'),anotou=false;
-  function anota(t){if(anotou)return;anotou=true;hist.push({role:'user',content:t});salva();if(audio&&meuTxt)meuTxt.textContent=t}
-  if(!audio)anota(txt);
+async function ouvir(audio,fim){
+  var meu=++turno,t0=Date.now(),ac=pedido=window.AbortController?new AbortController():null,vig=setTimeout(function(){if(ac)ac.abort()},15000),j=null;
+  ocupado=true;clearTimeout(espera);estado('Ouvi. Um instante…');
+  try{var r=await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({transcrever:true,audio:audio}),signal:ac?ac.signal:undefined});if(r.ok)j=await r.json()}catch(e){}
+  clearTimeout(vig);if(meu!==turno)return;ocupado=false;
+  if(!j){if(rec)rec.pend=null;msg('e','Não consegui ouvir agora. Pode repetir?');estado('🎙️ Ouvindo. Pode falar.');return}
+  var t=String(j.texto||'').trim();
+  if(!t){if(rec)rec.pend=null;estado('🎙️ Ouvindo. Pode falar.');return}
+  if(j.completo===false&&!fim){ /* frase pela metade: continua ouvindo */
+    estado('🎙️ Pode continuar, estou ouvindo.');
+    espera=setTimeout(function(){if(rec&&rec.pend&&!rec.fala&&aberto&&!ocupado)ouvir(audio,true)},2500);return;
+  }
+  enviar(t,t0);
+}
+async function enviar(txt,daVoz){
+  txt=String(txt||'').trim();if(!txt||ocupado)return;
+  destrava();$('#cj-ac').innerHTML='';var inp=$('#cj-in');if(inp){inp.value='';inp.blur()}conversa=!!SR;calaVoz();var meu=++turno;tPergunta=daVoz||Date.now();tIA=0;estado('Pensando…');
+  var meuTxt=msg('u',txt);hist.push({role:'user',content:txt});salva();
   clearTimeout(espera);
-  /* retira da tela e do histórico uma fala que o cliente ainda não terminou */
-  function desfaz(){aberta=null;if(anotou){for(var i=hist.length-1;i>=0;i--)if(hist[i].role==='user'){hist.splice(i);break}salva();anotou=false}if(meuTxt)meuTxt.remove();if(esp)esp.remove()}
-  aberta=audio?{desfaz:desfaz}:null;
+  /* cliente voltou a falar antes da resposta: tira a fala anterior, que será reenviada inteira */
+  aberta=daVoz?{desfaz:function(){aberta=null;for(var i=hist.length-1;i>=0;i--)if(hist[i].role==='user'){hist.splice(i);break}salva();if(meuTxt)meuTxt.remove();if(esp)esp.remove()}}:null;
   ocupado=true;
   var esp=parcial=msg('a','…'),f=null,bruto='',dito=0,to=null;
   var RL=/\[\[lang:([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,4})?)\]\]/;
@@ -27427,17 +27439,6 @@ async function enviar(txt,audio,fim){
     if(meu!==turno)return '';
     if(!tIA)tIA=Date.now()-tPergunta;
     var g=RL.exec(bruto);if(g)lang=g[1];
-    var o=audio&&/\[\[ouvi:([^\]]*)\]\]/.exec(bruto);
-    if(o){
-      if(!o[1].trim()){ /* era só ruído: volta a ouvir sem responder */
-        turno++;ocupado=false;clearTimeout(to);try{if(pedido)pedido.abort()}catch(e){}aberta=null;if(rec)rec.pend=null;if(meuTxt)meuTxt.remove();if(esp)esp.remove();estado('🎙️ Ouvindo. Pode falar.');return '';
-      }
-      anota(o[1].trim());
-      if(!fim&&bruto.indexOf('[[espera]]')>=0){ /* frase pela metade: continua ouvindo */
-        turno++;ocupado=false;clearTimeout(to);try{if(pedido)pedido.abort()}catch(e){}desfaz();estado('🎙️ Pode continuar, estou ouvindo.');
-        espera=setTimeout(function(){if(rec&&rec.pend&&!rec.fala&&aberto&&!ocupado)enviar('',audio,true)},2500);return '';
-      }
-    }
     var t=bruto.replace(/\[\[((lang|ouvi):[^\]]*|espera)\]\]/g,'').replace(/\[(\[[^\]]*\]?)?$/,'').replace(/##[\s\S]*$|#$/,'').replace(/^\s+/,'');
     if(!t)return t;
     if(esp){esp.textContent=t.trim();var l=$('#cairo-l');if(l)l.scrollTop=l.scrollHeight}
@@ -27449,7 +27450,7 @@ async function enviar(txt,audio,fim){
   }
   try{
     var t0=Date.now(),ac=pedido=window.AbortController?new AbortController():null;to=setTimeout(function(){if(ac)ac.abort()},30000);
-    var r=await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:audio||undefined,fim:fim||undefined,messages:hist.slice(-20).concat(audio&&!anotou?[{role:'user',content:'(fala do cliente no áudio anexo)'}]:[]),contexto:contexto(),stream:true}),signal:ac?ac.signal:undefined});
+    var r=await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist.slice(-20),contexto:contexto(),stream:true}),signal:ac?ac.signal:undefined});
     var info={};
     if(r.ok&&r.body&&/ndjson/.test(r.headers.get('content-type')||'')){
       var leitor=r.body.getReader(),dec=new TextDecoder(),buf='',acabou=false;
@@ -27465,14 +27466,14 @@ async function enviar(txt,audio,fim){
     console.log('[CAIRO] resposta completa em',Date.now()-t0,'ms (IA:',info.ms,'ms,',info.modelo||'?',')');
     if(meu!==turno)return;
     var t=chegou(true);if(!t)throw new Error('resposta_vazia');
-    anota('(fala do cliente)');if(rec&&!rec.fala)rec.pend=null;aberta=null;
+    if(rec&&!rec.fala)rec.pend=null;aberta=null;
     hist.push({role:'assistant',content:t});salva();
     executa(bruto);
     ocupado=false;
     if(f)f.fecha();else if(conversa&&aberto)mic();
   }catch(e){
     clearTimeout(to);if(meu!==turno)return;if(f)calaVoz();
-    ocupado=false;if(anotou){hist.pop();salva()}
+    ocupado=false;hist.pop();salva();
     if(esp){esp.className='mg e';esp.textContent=(String(e.message)==='sem_chave')?'O CAIRO ainda não foi ativado neste sistema (falta a chave da IA no servidor).':(e&&e.name==='AbortError')||String(e.message)==='demorou_demais'?'A resposta demorou mais que o normal. Toque em enviar para tentar de novo.':'Não consegui responder agora. Tente novamente em instantes.'}
     console.warn('[CAIRO]',e);if(conversa&&aberto)setTimeout(mic,1200);
   }
