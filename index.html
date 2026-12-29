@@ -27287,11 +27287,14 @@ function pedeAudio(txt,sinal,n){
     return new Promise(function(r){setTimeout(r,350)}).then(function(){return pedeAudio(txt,sinal,n-1)});
   });
 }
-function tocaUrl(url){
+function tocaUrl(url,ultima){
   return new Promise(function(ok,erro){
     var vig=setTimeout(function(){erro(new Error('audio_nao_iniciou'))},8000);
     player.onplaying=function(){clearTimeout(vig);if(tPergunta){var s=function(ms){return (ms/1000).toFixed(1).replace('.',',')};estado('🔊 IA '+s(tIA)+' s · voz '+s(Date.now()-tPergunta)+' s');tPergunta=0}};
-    player.onended=function(){clearTimeout(vig);ok()};
+    var feito=false,trava=null,fim=function(){if(feito)return;feito=true;clearTimeout(vig);clearTimeout(trava);player.ontimeupdate=null;ok()};
+    player.onended=fim;
+    /* o MP3 termina com um trecho mudo: na última frase, libera o microfone 0,4 s antes; áudio parado não prende a conversa */
+    player.ontimeupdate=function(){var d=player.duration;if(!isFinite(d)||!d)return;clearTimeout(trava);trava=setTimeout(fim,(d-player.currentTime)*1000+2500);if(ultima&&ultima()&&conversa&&aberto&&!narrando&&d-player.currentTime<=0.4)fim()};
     player.onerror=function(){clearTimeout(vig);erro(new Error('audio'))};
     player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){clearTimeout(vig);erro(e)});
   });
@@ -27299,18 +27302,18 @@ function tocaUrl(url){
 /* Fila de fala: cada frase é pedida ao /api/tts assim que chega e tocada na ordem, sempre com a mesma voz. */
 function novaFala(){
   calaVoz();var meu=++sessao,ac=ctl=(window.AbortController?new AbortController():null),sinal=ac?ac.signal:undefined;
-  var cadeia=Promise.resolve(),bv=$('#cj-voz');if(bv)bv.textContent='🔊 Voz';
+  var total=0,tocadas=0,fechada=false,cadeia=Promise.resolve(),bv=$('#cj-voz');if(bv)bv.textContent='🔊 Voz';
   falando=true;
   return {
     add:function(t){
       t=limpaFala(t);if(!t||(!narrando&&(!voz||!aberto))||meu!==sessao)return;eco=(eco+' '+t).slice(-900);
       frases(t).forEach(function(p){
-        var req=pedeAudio(p,sinal);req.catch(function(){});
+        var num=++total,ultima=function(){return fechada&&num===total};var req=pedeAudio(p,sinal);req.catch(function(){});
         cadeia=cadeia.then(function(){
           if(meu!==sessao)return;
           return req.then(function(url){
             if(meu!==sessao)return;
-            return tocaUrl(url).catch(function(e){
+            return tocaUrl(url,ultima).catch(function(e){
               if(meu!==sessao||(e&&e.name==='NotAllowedError'))throw e;
               return pedeAudio(p,sinal,2).then(function(u2){if(meu===sessao)return tocaUrl(u2)});
             });
@@ -27322,9 +27325,9 @@ function novaFala(){
         });
       });
     },
-    fecha:function(){cadeia.then(function(){
+    fecha:function(){fechada=true;cadeia.then(function(){
       if(meu!==sessao)return;falando=false;fimFala=Date.now();
-      if(conversa&&aberto)setTimeout(function(){if(meu===sessao&&conversa&&aberto)mic()},300);
+      if(conversa&&aberto)setTimeout(function(){if(meu===sessao&&conversa&&aberto)mic()},0);
     })}
   };
 }
@@ -27351,21 +27354,26 @@ function interrompe(){
   if(ocupado){ocupado=false;if(parcial){var t=parcial.textContent;if(t&&t!=='…'){hist.push({role:'assistant',content:t});salva()}else parcial.remove()}}
 }
 function marca(on){var b=$('#cj-mic');if(b)b.classList.toggle('on',on);if(!on)estado('🔇 Microfone desligado. Toque no 🎙️ para falar.')}
+function soltaRec(){var r=rec;rec=null;ouvindo=false;if(r){r.onstart=r.onresult=r.onerror=r.onend=null;try{r.abort()}catch(e){}}}
 function mic(){
-  if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
-  try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='',sil=null,vig=null,r0=rec;
-    function vigia(ms){clearTimeout(vig);vig=setTimeout(function(){if(rec!==r0||!ouvindo||!aberto)return;r0.onresult=r0.onend=r0.onerror=null;try{r0.abort()}catch(e){}ouvindo=false;setTimeout(mic,250)},ms)}
-    r0.onspeechstart=function(){vigia(6000)};
+  if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();soltaRec();
+  try{var r0=rec=new SR(),fin='',sil=null,vivo=null;r0.lang=lang;r0.interimResults=true;r0.continuous=false;ouvindo=true;
+    function apaga(){clearTimeout(vivo);clearTimeout(sil);ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
     /* envia na hora, sem esperar o navegador encerrar o microfone */
-    function manda(t){clearTimeout(sil);clearTimeout(vig);r0.onresult=r0.onend=r0.onerror=null;try{r0.abort()}catch(e){}ouvindo=false;var inp=$('#cj-in');if(inp)inp.value='';enviar(t)}
-    rec.onstart=function(){ouvindo=true;vigia(4000);marca(true);estado('🎙️ Ouvindo. Pode falar.')};
-    rec.onresult=function(e){clearTimeout(vig);var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t;
-      clearTimeout(sil);if(!t.trim()||!aberto)return;if(fin)manda(fin.trim());else sil=setTimeout(function(){if(aberto&&rec===r0)manda(t.trim())},900)};
-    rec.onerror=function(e){ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
-    rec.onend=function(){clearTimeout(sil);clearTimeout(vig);ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on');var inp=$('#cj-in');var t=(fin||'').trim();if(t&&aberto){if(inp)inp.value='';enviar(t)}else if(conversa&&aberto&&!ocupado)setTimeout(mic,100)};
-    rec.start()}catch(e){ouvindo=false}
+    function manda(t){apaga();soltaRec();var i=$('#cj-in');if(i)i.value='';enviar(t)}
+    r0.onstart=function(){clearTimeout(vivo);var b=$('#cj-mic');if(b)b.classList.add('on');marca(true);estado('🎙️ Ouvindo. Pode falar.')};
+    r0.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}
+      var inp=$('#cj-in');if(inp)inp.value=t;clearTimeout(sil);if(!t.trim()||!aberto)return;
+      if(fin)manda(fin.trim());else sil=setTimeout(function(){if(rec===r0&&aberto)manda(t.trim())},800)};
+    r0.onerror=function(e){apaga();if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversa=false;msg('e','Permita o uso do microfone no navegador para falar com o CAIRO.')}};
+    r0.onend=function(){apaga();var t=(fin||'').trim();if(t&&aberto)manda(t);else if(conversa&&aberto&&!ocupado)setTimeout(mic,100)};
+    /* se o navegador não abrir o microfone em 8 s, descarta e tenta de novo */
+    vivo=setTimeout(function(){if(rec===r0){soltaRec();if(conversa&&aberto)mic()}},8000);
+    r0.start()}catch(e){soltaRec()}
 }
-function paraMic(){try{rec&&rec.stop()}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
+function paraMic(){soltaRec();var b=$('#cj-mic');if(b)b.classList.remove('on')}
+/* vigia: conversa ligada e ninguém falando nem pensando = o microfone tem de estar aberto */
+setInterval(function(){if(conversa&&aberto&&!ouvindo&&!ocupado&&!falando&&!document.hidden)mic()},1500);
 
 /* ── conversa com a IA ── */
 function endpoint(){return '/api/cairo-santerini'}
