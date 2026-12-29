@@ -13,19 +13,27 @@ Para reserva ou evento, depois do sim:
 ##RESERVA {"resumo":"resumo em português com nome, data, horário, pessoas e ocasião"}
 Não diga que já foi enviado: o cliente confirma no botão da tela.`;
 
+/* a chave deste projeto não tem acesso aos modelos 2.5 (erro 404) */
+const lista = gk => [...new Set(gk ? [process.env.CAIRO_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'] : [process.env.CAIRO_MODEL || 'claude-haiku-4-5'])].filter(Boolean);
+
 export default async function handler(req, res) {
   const limpa = v => (v || '').replace(/[\s"']/g, '');
   const gk = limpa(process.env.GEMINI_API_KEY), ak = limpa(process.env.ANTHROPIC_API_KEY);
 
   if (req.method === 'GET') {
     if (!gk && !ak) return res.status(200).json({ ok: false, motivo: 'sem chave (GEMINI_API_KEY ou ANTHROPIC_API_KEY)' });
-    const m = process.env.CAIRO_MODEL || (gk ? 'gemini-2.5-flash-lite' : 'claude-haiku-4-5'), t = Date.now();
-    try {
-      const r = gk
-        ? await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ contents: [{ parts: [{ text: 'oi' }] }] }) })
-        : await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': ak, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model: m, max_tokens: 20, messages: [{ role: 'user', content: 'oi' }] }) });
-      return res.status(200).json({ ok: r.ok, status: r.status, provedor: gk ? 'gemini' : 'anthropic', tamanho_chave: (gk || ak).length, modelo: m, ms: Date.now() - t, erro: r.ok ? undefined : (await r.text()).slice(0, 300) });
-    } catch (e) { return res.status(200).json({ ok: false, modelo: m, erro: e.message }); }
+    /* testa cada modelo e mostra o motivo de quem falhar */
+    const testes = [];
+    for (const m of lista(gk)) {
+      const t = Date.now();
+      try {
+        const r = gk
+          ? await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, signal: AbortSignal.timeout(8000), body: JSON.stringify({ contents: [{ parts: [{ text: 'oi' }] }] }) })
+          : await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': ak, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(8000), body: JSON.stringify({ model: m, max_tokens: 20, messages: [{ role: 'user', content: 'oi' }] }) });
+        testes.push({ modelo: m, ok: r.ok, status: r.status, ms: Date.now() - t, erro: r.ok ? undefined : (await r.text()).slice(0, 300) });
+      } catch (e) { testes.push({ modelo: m, ok: false, erro: e.message }); }
+    }
+    return res.status(200).json({ ok: testes.some(x => x.ok), versao: 18, provedor: gk ? 'gemini' : 'anthropic', testes });
   }
   if (req.method !== 'POST') return res.status(405).end();
   if (!gk && !ak) return res.status(503).json({ erro: 'sem_chave' });
@@ -35,7 +43,7 @@ export default async function handler(req, res) {
   while (msgs[0]?.role === 'assistant') msgs.shift();
   const t0 = Date.now();
 
-  const modelos = [...new Set(gk ? [process.env.CAIRO_MODEL, 'gemini-2.5-flash-lite', 'gemini-2.5-flash'] : [process.env.CAIRO_MODEL || 'claude-haiku-4-5'])].filter(Boolean);
+  const modelos = lista(gk);
   const escreve = o => res.write(JSON.stringify(o) + '\n');
   let texto = '';
 
@@ -48,7 +56,7 @@ export default async function handler(req, res) {
       const r = gk
         ? await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:streamGenerateContent?alt=sse`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, signal: ac.signal,
-            body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: msgs.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })), generationConfig: { maxOutputTokens: 450, temperature: 0.6 } }) })
+            body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: msgs.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })), generationConfig: { maxOutputTokens: 1200, thinkingConfig: { thinkingLevel: modelo.includes('flash-lite') ? 'minimal' : 'low' } } }) })
         : await fetch('https://api.anthropic.com/v1/messages', {
             method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': ak, 'anthropic-version': '2023-06-01' }, signal: ac.signal,
             body: JSON.stringify({ model: modelo, max_tokens: 450, system, messages: msgs, stream: true }) });
