@@ -1,12 +1,9 @@
-/* CAIRO — voz falada (Vercel Serverless Function) com vozes neurais do Microsoft Edge (pacote msedge-tts).
-   Entrada: { texto, lang }   Saída: { audioContent } (MP3 em base64).
-   Cada pedido abre uma conexão limpa e desiste em 2,5 s; o index.html repete o pedido em caso de falha.
-   Usa o serviço "Ler em voz alta" do Edge, que não é uma API oficial para terceiros. */
-const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
+/* CAIRO Santerini — voz (Edge TTS), mesmo método do Deville: conexão reaproveitada, limite de tempo e nova tentativa. {texto,lang} -> {audioContent} */
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
-const MAX_CHARS = 450, TIMEOUT_MS = 2500;
-const RITMO = '+5%', TOM = '-1%';
-const FORMATO = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3;
+const MAX_CHARS = 600, TIMEOUT_MS = 4500, ORCAMENTO_MS = 9000; /* texto curto por frase; 2 tentativas cabem em 9 s */
+const RITMO = '+8%', VOLUME = '+50%';
+const FORMATO = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3; /* audio-24khz-48kbitrate-mono-mp3 */
 const LANG_PADRAO = { pt: 'pt-BR', en: 'en-US', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', cmn: 'zh-CN', ru: 'ru-RU', nl: 'nl-NL' };
 const VOZES = {
   'pt-BR': 'pt-BR-AntonioNeural', 'pt-PT': 'pt-BR-AntonioNeural',
@@ -24,7 +21,7 @@ function normalizaLang(l) {
   return b ? a.toLowerCase() + '-' + (b.length === 2 ? b.toUpperCase() : b) : (LANG_PADRAO[a.toLowerCase()] || a.toLowerCase());
 }
 function escolheVoz(lang) {
-  if (/^pt/i.test(lang)) return 'pt-BR-AntonioNeural';
+  if (/^pt/i.test(lang)) return 'pt-BR-AntonioNeural'; /* português: sempre a mesma voz */
   if (VOZES[lang]) return VOZES[lang];
   const padrao = LANG_PADRAO[lang.split('-')[0]];
   return (padrao && VOZES[padrao]) || null;
@@ -34,45 +31,74 @@ function limpaTexto(t) {
 }
 const xmlEscape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
-/* Impede que outros sites usem este endpoint pelo navegador dos visitantes deles. */
-function origemValida(req) {
-  const origem = req.headers && req.headers.origin;
-  if (!origem) return true;
-  try { return new URL(origem).host === req.headers.host; } catch (e) { return false; }
+/* Uma conexão pronta por voz, mantida em memória entre chamadas (elimina o atraso de abrir o WebSocket). */
+const conexoes = new Map();
+function conexao(voz) {
+  let c = conexoes.get(voz);
+  if (!c) {
+    const tts = new MsEdgeTTS({ connectionTimeoutMs: 6000, synthesisTimeoutMs: TIMEOUT_MS });
+    c = { tts, pronta: tts.setMetadata(voz, FORMATO) };
+    c.pronta.catch(() => descarta(voz, c));
+    conexoes.set(voz, c);
+  }
+  return c;
+}
+function descarta(voz, c) {
+  if (conexoes.get(voz) === c) conexoes.delete(voz);
+  try { c.tts.close(); } catch (e) {}
 }
 
-function sintetizaLimpo(voz, texto) {
-  return new Promise((resolve, reject) => {
-    const tts = new MsEdgeTTS({ connectionTimeoutMs: 2000, synthesisTimeoutMs: TIMEOUT_MS });
+function sintetizaCom(voz, texto, limite) {
+  return new Promise(async (resolve, reject) => {
+    const c = conexao(voz);
+    c.usada = (c.usada || 0) + 1;
     let timer = null, fechado = false;
-    const encerra = (fn, v) => {
-      if (fechado) return;
-      fechado = true;
-      clearTimeout(timer);
-      try { tts.close(); } catch (e) {}
-      fn(v);
-    };
-    timer = setTimeout(() => encerra(reject, new Error('timeout_tts')), TIMEOUT_MS);
-    tts.setMetadata(voz, FORMATO).then(() => {
-      if (fechado) return;
-      const { audioStream } = tts.toStream(xmlEscape(texto), { rate: RITMO, pitch: TOM });
+    const fim = (fn, v) => { if (fechado) return; fechado = true; clearTimeout(timer); fn(v); };
+    timer = setTimeout(() => { descarta(voz, c); fim(reject, new Error('timeout')); }, limite || TIMEOUT_MS);
+    try {
+      await c.pronta;
+      const { audioStream } = c.tts.toStream(xmlEscape(texto), { rate: RITMO, volume: VOLUME });
       const partes = [];
       audioStream.on('data', d => partes.push(d));
-      audioStream.on('error', e => encerra(reject, e));
-      /* só "end" garante o áudio completo; "close" sozinho indica corte */
-      audioStream.on('end', () => {
-        const buf = Buffer.concat(partes);
-        buf.length ? encerra(resolve, buf) : encerra(reject, new Error('audio_vazio'));
-      });
-      audioStream.on('close', () => { if (!audioStream.readableEnded) encerra(reject, new Error('audio_cortado')); });
-    }).catch(e => encerra(reject, e));
+      audioStream.on('error', e => { descarta(voz, c); fim(reject, e); });
+      audioStream.on('close', () => { const buf = Buffer.concat(partes); buf.length ? fim(resolve, buf) : (descarta(voz, c), fim(reject, new Error('audio_vazio'))); });
+    } catch (e) { descarta(voz, c); fim(reject, e); }
   });
 }
+/* Uma síntese por vez em cada voz (duas ao mesmo tempo na mesma conexão embaralham ou travam o áudio) e,
+   se falhar, uma nova tentativa com conexão limpa, para a voz não cair no navegador no meio da conversa. */
+const filas = new Map();
+function sintetiza(voz, texto) {
+  const tenta = async () => {
+    const t0 = Date.now();
+    try { return await sintetizaCom(voz, texto, TIMEOUT_MS); }
+    catch (e) {
+      const c = conexoes.get(voz); if (c) descarta(voz, c);
+      const resta = ORCAMENTO_MS - (Date.now() - t0);
+      if (resta < 2500) throw e;
+      return await sintetizaCom(voz, texto, Math.min(TIMEOUT_MS, resta));
+    }
+  };
+  const ant = filas.get(voz) || Promise.resolve();
+  const p = ant.then(tenta, tenta);
+  filas.set(voz, p.catch(() => {}));
+  return p;
+}
 
-module.exports = async (req, res) => {
+/* O erro do WebSocket nem sempre é um Error: extrai o que houver (ex.: "Unexpected server response: 403"). */
+function motivo(e) {
+  if (!e) return 'desconhecido';
+  if (typeof e === 'string') return e.slice(0, 300);
+  const m = e.message || (e.error && e.error.message) || e.code;
+  if (m) return String(m).slice(0, 300);
+  try { return JSON.stringify(e).slice(0, 300); } catch (x) { return String(e).slice(0, 300); }
+}
+
+export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ erro: 'metodo_invalido' });
-  if (!origemValida(req)) return res.status(403).json({ erro: 'origem_invalida' });
+  const origem = req.headers && req.headers.origin;
+  if (origem) { try { if (new URL(origem).host !== req.headers.host) return res.status(403).json({ erro: 'origem_invalida' }); } catch (e) { return res.status(403).json({ erro: 'origem_invalida' }); } }
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
   body = body || {};
@@ -82,11 +108,11 @@ module.exports = async (req, res) => {
   if (!voz) return res.status(404).json({ erro: 'sem_voz_para_idioma', lang });
   const t0 = Date.now();
   try {
-    const buf = await sintetizaLimpo(voz, texto);
+    const buf = await sintetiza(voz, texto);
     return res.status(200).json({ audioContent: buf.toString('base64'), ms: Date.now() - t0 });
   } catch (e) {
-    const detalhe = (e && e.message) || 'falha';
+    const detalhe = motivo(e);
     console.error('[CAIRO tts] falhou', voz, detalhe);
     return res.status(502).json({ erro: 'tts_indisponivel', detalhe, voz });
   }
-};
+}
