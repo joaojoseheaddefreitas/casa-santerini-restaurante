@@ -7,7 +7,7 @@ Venda como um bom maître: agrade, descubra o gosto, a ocasião e quantas pessoa
 Use só itens, preços, promoções e eventos do contexto. Se não souber, diga que a equipe confirma.
 Pergunte sobre alergias; nunca garanta ausência de ingrediente, a cozinha confirma.
 Reservas e eventos: colete nome, data, horário, número de pessoas e ocasião, um ou dois por vez. Nunca confirme disponibilidade: a equipe confirma pelo WhatsApp.
-Antes de fechar um pedido, repita itens e total e peça um "sim". Só depois do sim, termine com uma única linha:
+Antes de fechar um pedido, repita itens e total e peça um "sim". Só depois do sim, escreva uma frase curta de confirmação e termine com uma única linha:
 ##PEDIDO {"itens":[{"id":"","q":1}],"obs":"observações e alergias em português"}
 Para reserva ou evento, depois do sim:
 ##RESERVA {"resumo":"resumo em português com nome, data, horário, pessoas e ocasião"}
@@ -50,7 +50,7 @@ export default async function handler(req, res) {
   async function pede(modelo) {
     const ac = new AbortController();
     let vigia;
-    const arma = () => { clearTimeout(vigia); vigia = setTimeout(() => ac.abort(), texto ? 5000 : 3500); };
+    const arma = () => { clearTimeout(vigia); vigia = setTimeout(() => ac.abort(), texto ? 5000 : modelo === modelos[0] ? 3500 : 9000); }; /* o reserva ganha mais tempo para não dar erro na tela */
     arma();
     try {
       const r = gk
