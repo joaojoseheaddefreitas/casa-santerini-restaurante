@@ -27127,7 +27127,7 @@ body.cc-modo-cliente .cc-btn-lib-todas{display:none!important}
 /* CAIRO — conversa por texto e voz na aba Hotelaria. Dados do hotel lidos do sistema em tempo real; IA via /api/cairo. */
 (function(){'use strict';
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-var KH='cairo_santerini_v9',hist=[],lang=(navigator.language||'pt-BR'),voz=true,conversa=false,rec=null,ouvindo=false,ocupado=false,aberto=false;
+var KH='cairo_santerini_v10',hist=[],lang=(navigator.language||'pt-BR'),voz=true,conversa=false,rec=null,ouvindo=false,ocupado=false,aberto=false;
 try{hist=JSON.parse(sessionStorage.getItem(KH)||'[]')||[]}catch(e){hist=[]}
 function $(s,r){return (r||document).querySelector(s)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -27244,7 +27244,7 @@ function executa(bruto){
   return true;
 }
 function saudacao(){
-  var h=new Date().getHours(),t=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'! Sejam bem-vindos à Casa Santerini. Eu sou o CAIRO, seu assistente aqui na mesa. Vocês vão querer usar o cardápio digital aqui no celular ou preferem um cardápio normal?';
+  var h=new Date().getHours(),t=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'! Que bom receber vocês. Eu sou o CAIRO, e vou cuidar da mesa junto com a equipe. O cardápio aqui no celular é uma mão na roda: o pedido vai direto para a cozinha, vocês acompanham até ficar pronto, a conta vai somando na hora e dá para pagar por ele mesmo.\n\nAli embaixo, em Cardápio vocês escolhem, em Meu Pedido acompanham o preparo, em Minha Conta veem o total e em Avaliação contam o que acharam.\n\nSe preferirem o cardápio de papel, é só fechar esta conversa e tocar na campainha, ou me pedir por aqui. Fiquem à vontade para olhar. Se quiserem, eu conto os pratos do dia e as especialidades da casa.';
   msg('a',t);hist.push({role:'assistant',content:t});salva();lang='pt-BR';
   var f=novaFala();f.add(t);f.fecha(); /* fala a apresentação e depois ouve */
 }
@@ -27380,8 +27380,20 @@ function mic(){
 function paraMic(){cliFala=false;try{if(rec){rec.onresult=rec.onend=rec.onerror=null;if(rec.limpa)rec.limpa();rec.abort()}}catch(e){}ouvindo=false;var b=$('#cj-mic');if(b)b.classList.remove('on')}
 
 /* ── roteiro da mesa: respostas fixas e imediatas (sem IA) ── */
-var T_NORMAL='Com certeza! Podemos conseguir um cardápio normal para vocês em lugar do digital. Mas eu aconselho o digital porque é bem mais rápido — os pedidos vão direto para a cozinha —, vocês acompanham o andamento do preparo e recebem um aviso na hora em que o prato fica pronto, além de controlar melhor os gastos da conta em tempo real aqui na tela. Enquanto o cardápio físico chega, já posso adiantar uma bebida por aqui?';
-var T_DIGITAL='Perfeito! Aqui na parte de baixo da tela você tem tudo na mão: na aba Cardápio você escolhe os pratos e manda direto para a cozinha; em Meu Pedido você vê o andamento do preparo e o aviso quando ficar pronto; em Minha Conta você acompanha todos os gastos da mesa em tempo real; e no final, em Avaliação, deixa sua opinião sobre a experiência. Se preferir, pode falar os pedidos direto comigo também! Aproveitando, hoje temos os nossos pratos do dia e as especialidades da casa — já posso adiantar uma bebida ou contar quais são os destaques de hoje?';
+var T_NORMAL='Claro! Já chamei o atendente para trazer o cardápio de papel. Enquanto ele chega, se quiserem saber os pratos do dia ou tirar uma dúvida, é só falar comigo.';
+var T_DIGITAL='Ótimo! Fiquem à vontade para olhar. Se baterem o olho em algo, é só me dizer, ou me perguntem pelos pratos do dia.';
+/* a tela faz a soma: conta da mesa + itens escolhidos */
+function reais(v){return 'R$ '+v.toFixed(2).replace('.',',')}
+function resumoEscolha(bruto){
+  var g=/##ESCOLHA[^{]*(\{[\s\S]*\})/.exec(bruto),d;if(!g)return '';
+  try{d=JSON.parse(g[1])}catch(e){d={}}
+  var m=itensMenu(),nomes=[],novo=0;
+  (d.itens||[]).forEach(function(x){var y=m.filter(function(i){return i.id===x.id})[0],q=Math.floor(x.q);if(y&&q>0){nomes.push(q+'× '+y.nome);novo+=q*(Number(y.preco)||0)}});
+  if(!nomes.length)return 'Não achei esse item no cardápio. Pode repetir o nome?';
+  var conta=0;try{ccContaAtualMesa(S.mesa).forEach(function(h){if(!h.pago)conta+=Number(h.total)||0})}catch(e){}
+  var taxa=false;try{taxa=!!S.taxa}catch(e){}
+  return 'Anotei '+nomes.join(', ')+'. Com isso, a conta da mesa fica em '+reais(conta+novo*(taxa?1.1:1))+(taxa?', já com os 10%':'')+'. Posso mandar para a cozinha e o bar, ou querem mais alguma coisa?';
+}
 function escolha(txt){
   var t=txt.toLowerCase(),primeira=hist.length===1,curta=t.split(/\s+/).length<=10&&t.indexOf('?')<0;
   var nega=/n[aã]o (quero|precisa|vou querer)[^,.]*(normal|f[ií]sico|impresso|papel)/.test(t);
@@ -27417,8 +27429,9 @@ async function enviar(txt){
   destrava();$('#cj-ac').innerHTML='';var inp=$('#cj-in');if(inp){inp.value='';inp.blur()}conversa=!!SR;calaVoz();paraMic();var meu=++turno;tPergunta=Date.now();tIA=0;estado('Pensando…');
   var rot=escolha(txt);
   msg('u',txt);hist.push({role:'user',content:txt});salva();
-  if(rot){lang='pt-BR';diz(rot==='normal'?T_NORMAL:T_DIGITAL);
-    if(rot==='normal')chamaEquipe().then(function(ok){if(!ok)msg('e','Não consegui avisar a equipe. Chame o garçom para pedir o cardápio impresso.')});
+  if(rot){lang='pt-BR';
+    if(rot==='digital')diz(T_DIGITAL);
+    else chamaEquipe().then(function(ok){diz(ok?T_NORMAL:'Claro! Só que não consegui chamar o atendente daqui. Fechem a conversa e toquem na campainha, por favor.')});
     return}
   ocupado=true;setTimeout(function(){if(meu===turno&&conversa&&aberto)mic()},250);
   var esp=parcial=msg('a','…'),f=null,bruto='',dito=0,to=null;
@@ -27439,7 +27452,7 @@ async function enviar(txt){
   }
   try{
     var t0=Date.now(),ac=pedido=window.AbortController?new AbortController():null;to=setTimeout(function(){if(ac)ac.abort()},30000);
-    var r=await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist.slice(-20),contexto:contexto(),stream:true}),signal:ac?ac.signal:undefined});
+    var r=await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist.slice(-20).map(function(h){return{role:h.role,content:h.ia||h.content}}),contexto:contexto(),stream:true}),signal:ac?ac.signal:undefined});
     var info={};
     if(r.ok&&r.body&&/ndjson/.test(r.headers.get('content-type')||'')){
       var leitor=r.body.getReader(),dec=new TextDecoder(),buf='',acabou=false;
@@ -27454,12 +27467,13 @@ async function enviar(txt){
     clearTimeout(to);
     console.log('[CAIRO] resposta completa em',Date.now()-t0,'ms (IA:',info.ms,'ms,',info.modelo||'?',')');
     if(meu!==turno)return;
-    var t=chegou(true);
+    var t=chegou(true),res=resumoEscolha(bruto);
+    if(res){if(esp)esp.textContent=(t?t+' ':'')+res;if(!f)f=novaFala();f.add(res);t=(t?t+' ':'')+res}
     /* depois do "sim" a IA pode mandar só a linha ##PEDIDO/##RESERVA, sem frase: isso é confirmação, não erro */
     if(!t){if(!/##(PEDIDO|RESERVA|EQUIPE)/.test(bruto))throw new Error('resposta_vazia');
       t=/^es/i.test(lang)?'¡Perfecto, anotado!':/^it/i.test(lang)?'Perfetto, annotato!':/^pt/i.test(lang)?'Perfeito, anotado!':'Perfect, noted!';
       if(esp)esp.textContent=t;f=novaFala();f.add(t)}
-    hist.push({role:'assistant',content:t});salva();
+    hist.push({role:'assistant',content:t,ia:res?bruto:undefined});salva();
     if(!executa(bruto)&&/##(PEDIDO|RESERVA|EQUIPE)/.test(bruto))msg('e','O pedido não foi enviado. Peça pelo cardápio ou chame o garçom.');
     ocupado=false;
     if(f)f.fecha();else if(conversa&&aberto)mic();
