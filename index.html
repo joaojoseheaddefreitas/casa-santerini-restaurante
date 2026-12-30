@@ -27224,9 +27224,9 @@ function whats(resumo){
 function acao(rotulo,fn){var a=$('#cj-ac');if(!a)return;a.innerHTML='';var b=document.createElement('button');b.type='button';b.textContent=rotulo;b.onclick=function(){a.innerHTML='';fn()};a.appendChild(b)}
 /* O cliente disse "sim": o CAIRO devolve ##PEDIDO ou ##RESERVA e a tela mostra só o botão de confirmar. */
 function executa(bruto){
-  var g=/##(PEDIDO|RESERVA)\s*(\{.*\})/.exec(bruto);if(!g)return;
+  var g=/##(PEDIDO|RESERVA)[^{]*(\{[\s\S]*\})/.exec(bruto);if(!g)return;
   var d;try{d=JSON.parse(g[2])}catch(e){return}
-  if(g[1]==='RESERVA'){acao('📲 Enviar pedido de reserva pelo WhatsApp',function(){whats(d.resumo)});return}
+  if(g[1]==='RESERVA'){acao('📲 Enviar pedido de reserva pelo WhatsApp',function(){whats(d.resumo)});return true}
   var m=itensMenu(),L=(d.itens||[]).filter(function(x){return x.q>0&&m.some(function(y){return y.id===x.id})});
   if(!L.length)return;
   var nomes=L.map(function(x){return Math.floor(x.q)+'× '+m.filter(function(y){return y.id===x.id})[0].nome}).join(', ');
@@ -27239,6 +27239,7 @@ function executa(bruto){
     var o=document.getElementById('obs-txt');if(o)o.value=d.obs||'';
     if(S.mesa){enviarPedido();msg('a','Pedido enviado.')}else{try{render()}catch(e){}msg('a','Itens no carrinho. Feche o pedido pelo carrinho.')}
   });
+  return true;
 }
 function saudacao(){
   var h=new Date().getHours(),t=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'! Bem-vindo à Casa Santerini, eu sou o Cairo. Quer uma sugestão ou já vai pedir?';
@@ -27415,9 +27416,13 @@ async function enviar(txt){
     clearTimeout(to);
     console.log('[CAIRO] resposta completa em',Date.now()-t0,'ms (IA:',info.ms,'ms,',info.modelo||'?',')');
     if(meu!==turno)return;
-    var t=chegou(true);if(!t)throw new Error('resposta_vazia');
+    var t=chegou(true);
+    /* depois do "sim" a IA pode mandar só a linha ##PEDIDO/##RESERVA, sem frase: isso é confirmação, não erro */
+    if(!t){if(!/##(PEDIDO|RESERVA)/.test(bruto))throw new Error('resposta_vazia');
+      t=/^es/i.test(lang)?'¡Perfecto, anotado!':/^it/i.test(lang)?'Perfetto, annotato!':/^pt/i.test(lang)?'Perfeito, anotado!':'Perfect, noted!';
+      if(esp)esp.textContent=t;f=novaFala();f.add(t)}
     hist.push({role:'assistant',content:t});salva();
-    executa(bruto);
+    if(!executa(bruto)&&/##(PEDIDO|RESERVA)/.test(bruto))msg('e','O pedido não foi enviado. Peça pelo cardápio ou chame o garçom.');
     ocupado=false;
     if(f)f.fecha();else if(conversa&&aberto)mic();
   }catch(e){
