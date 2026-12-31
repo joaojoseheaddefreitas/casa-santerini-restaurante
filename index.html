@@ -27250,7 +27250,7 @@ function saudacao(){
 }
 function fechar(){ocupado=false;aberto=false;conversa=false;calaVoz();paraMic();var m=$('#cairo-m');if(m)m.remove()}
 var narrando=false;
-function limpaFala(t){return (/^pt/i.test(lang)?t.replace(/ma[iî]tre/gi,'métri'):t).replace(/\[\[lang:[^\]]*\]\]/g,'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim()}
+function limpaFala(t){t=String(t).replace(/ma[iî]tre/gi,'metre');return t.replace(/\[\[lang:[^\]]*\]\]/g,'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim()}
 /* Celular e Chrome só liberam áudio depois de um gesto do usuário: toca um áudio mudo no 1º toque/clique. */
 var actx=null,player=new Audio(),SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=',pLiberado=false,ctl=null;
 player.preload='auto';player.setAttribute('playsinline','');
@@ -27260,7 +27260,7 @@ function destrava(){
   try{player.src=SIL;var pr=player.play();if(pr&&pr.then)pr.then(function(){player.pause();pLiberado=true}).catch(function(){});else pLiberado=true}catch(e){}
 }
 ['click','touchstart','keydown'].forEach(function(ev){document.addEventListener(ev,destrava,{capture:true,passive:true})});
-function calaVoz(){narrando=false;sessao++;falando=false;try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{player.onended=player.onerror=player.onplaying=null;player.pause()}catch(e){}}
+function calaVoz(){narrando=false;sessao++;falando=false;try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{speechSynthesis.cancel()}catch(e){}try{player.onended=player.onerror=player.onplaying=null;player.pause()}catch(e){}}
 function urlTts(){return '/api/tts'}
 /* Português é sempre pt-BR: a voz nunca muda, mesmo que a IA marque pt-PT. */
 function langTts(){return /^pt/i.test(lang)?'pt-BR':lang}
@@ -27272,13 +27272,23 @@ function frases(t){
   var fim=[];out.forEach(function(x){while(x.length>160){var k=x.lastIndexOf(', ',160);if(k<50)k=x.lastIndexOf(' ',160);if(k<50)k=160;fim.push(x.slice(0,k+1).trim());x=x.slice(k+1).trim()}if(x)fim.push(x)});
   return fim;
 }
-var falando=false,sessao=0,avisouFalha=false;
+var falando=false,sessao=0,avisouFalha=false,semEleven=false;
+/* reserva: voz do navegador, só quando a ElevenLabs não pode atender (cota ou voz indisponível) */
+function falaNav(txt){
+  return new Promise(function(ok){
+    if(!window.speechSynthesis)return ok();
+    paraMic();var u=new SpeechSynthesisUtterance(txt),v=setTimeout(ok,15000);u.lang=langTts();
+    u.onend=u.onerror=function(){clearTimeout(v);ok()};speechSynthesis.speak(u);
+  });
+}
 /* Uma tentativa ao /api/tts, com limite de 10 s. */
 function pedeAudio1(txt,sinal){
+  if(semEleven)return Promise.resolve(null);
   var ac=window.AbortController?new AbortController():null,vig=setTimeout(function(){if(ac)ac.abort()},10000);
   if(sinal&&ac)sinal.addEventListener('abort',function(){ac.abort()});
   return fetch(urlTts(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:txt,lang:langTts()}),signal:ac?ac.signal:undefined}).then(function(r){
     return r.json().catch(function(){return{}}).then(function(j){
+      if(j.erro==='cota_esgotada'||j.erro==='voz_indisponivel'){semEleven=true;console.warn('[CAIRO voz] usando a voz do navegador: '+j.erro);return null}
       if(!r.ok||!j.audioContent)throw new Error('/api/tts HTTP '+r.status+' | '+(j.erro||'sem_audio')+(j.detalhe?' | '+j.detalhe:''));
       return 'data:audio/mpeg;base64,'+j.audioContent})
   }).then(function(u){clearTimeout(vig);return u},function(e){clearTimeout(vig);throw e});
@@ -27291,32 +27301,34 @@ function pedeAudio(txt,sinal,n){
     return new Promise(function(r){setTimeout(r,350)}).then(function(){return pedeAudio(txt,sinal,n-1)});
   });
 }
-function tocaUrl(url){
-  return new Promise(function(ok,erro){
+function tocaUrl(url,txt){
+  if(!url)return falaNav(txt);
+  var espera=ouvindo?250:0;paraMic();
+  return new Promise(function(r){setTimeout(r,espera)}).then(function(){return new Promise(function(ok,erro){
     var vig=setTimeout(function(){erro(new Error('audio_nao_iniciou'))},8000);
-    player.onplaying=function(){clearTimeout(vig);if(conversa&&aberto)mic();if(tPergunta){var s=function(ms){return (ms/1000).toFixed(1).replace('.',',')};tempos=' (IA '+s(tIA)+' s · voz '+s(Date.now()-tPergunta)+' s)';estado('🎙️ Ouvindo. Pode falar.'+tempos);tPergunta=0}};
+    player.onplaying=function(){clearTimeout(vig);if(tPergunta){var s=function(ms){return (ms/1000).toFixed(1).replace('.',',')};tempos=' (IA '+s(tIA)+' s · voz '+s(Date.now()-tPergunta)+' s)';estado('🔊 Falando…'+tempos);tPergunta=0}};
     player.onended=function(){clearTimeout(vig);ok()};
     player.onerror=function(){clearTimeout(vig);erro(new Error('audio'))};
     player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){clearTimeout(vig);erro(e)});
-  });
+  })});
 }
 /* Fila de fala: cada frase é pedida ao /api/tts assim que chega e tocada na ordem, sempre com a mesma voz. */
 function novaFala(){
   calaVoz();var meu=++sessao,ac=ctl=(window.AbortController?new AbortController():null),sinal=ac?ac.signal:undefined;
-  var cadeia=Promise.resolve(),bv=$('#cj-voz');if(bv)bv.textContent='🔊 Voz';
+  var cadeia=Promise.resolve(),ult=Promise.resolve(),bv=$('#cj-voz');if(bv)bv.textContent='🔊 Voz';
   falando=true;
   return {
     add:function(t){
       t=limpaFala(t);if(!t||(!narrando&&(!voz||!aberto))||meu!==sessao)return;eco=(eco+' '+t).slice(-900);
       frases(t).forEach(function(p){
-        var req=pedeAudio(p,sinal);req.catch(function(){});
+        var req=ult=ult.catch(function(){}).then(function(){return meu===sessao?pedeAudio(p,sinal):null});req.catch(function(){});
         cadeia=cadeia.then(function(){
           if(meu!==sessao)return;
           return req.then(function(url){
             if(meu!==sessao)return;
-            return tocaUrl(url).catch(function(e){
+            return tocaUrl(url,p).catch(function(e){
               if(meu!==sessao||(e&&e.name==='NotAllowedError'))throw e;
-              return pedeAudio(p,sinal,2).then(function(u2){if(meu===sessao)return tocaUrl(u2)});
+              return pedeAudio(p,sinal,2).then(function(u2){if(meu===sessao)return tocaUrl(u2,p)});
             });
           }).catch(function(e){
             if(meu!==sessao)return;
@@ -27356,7 +27368,7 @@ function interrompe(){
 }
 function marca(on){var b=$('#cj-mic');if(b)b.classList.toggle('on',on);if(!on)estado('🔇 Microfone desligado. Toque no 🎙️ para falar.')}
 function mic(){
-  if(!SR||ouvindo||!aberto)return;
+  if(!SR||ouvindo||!aberto||falando)return;
   try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='',sil=null,r0=rec,viv=null;
     /* balão ao vivo: mostra no chat o que o cliente está falando */
     function vivo(t){if(!t){if(viv)viv.remove();viv=null;return}if(!viv||!viv.isConnected){viv=msg('u','');if(viv)viv.style.opacity='.6'}if(viv){viv.textContent=t;var l=$('#cairo-l');if(l)l.scrollTop=l.scrollHeight}}
