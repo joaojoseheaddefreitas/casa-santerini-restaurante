@@ -1,118 +1,41 @@
-/* CAIRO Santerini — voz (Edge TTS), mesmo método do Deville: conexão reaproveitada, limite de tempo e nova tentativa. {texto,lang} -> {audioContent} */
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+/* CAIRO Santerini — voz ElevenLabs. POST {texto,lang} -> {audioContent: MP3 em base64}. GET testa a chave e a voz. */
+const VOZ_PADRAO = 'onwK4e9ZLuTAKqWW03F9'; /* Daniel; para trocar, crie ELEVENLABS_VOICE_ID na Vercel */
+const MODELO = 'eleven_multilingual_v2', MAX_CHARS = 600;
 
-const MAX_CHARS = 600, TIMEOUT_MS = 4500, ORCAMENTO_MS = 9000; /* texto curto por frase; 2 tentativas cabem em 9 s */
-const RITMO = '+8%', VOLUME = '+50%';
-const FORMATO = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3; /* audio-24khz-48kbitrate-mono-mp3 */
-const LANG_PADRAO = { pt: 'pt-BR', en: 'en-US', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', cmn: 'zh-CN', ru: 'ru-RU', nl: 'nl-NL' };
-const VOZES = {
-  'pt-BR': 'pt-BR-AntonioNeural', 'pt-PT': 'pt-BR-AntonioNeural',
-  'en-US': 'en-US-GuyNeural', 'en-GB': 'en-GB-RyanNeural',
-  'es-ES': 'es-ES-AlvaroNeural', 'es-MX': 'es-MX-JorgeNeural', 'es-US': 'es-US-AlonsoNeural', 'es-AR': 'es-AR-TomasNeural',
-  'fr-FR': 'fr-FR-HenriNeural', 'it-IT': 'it-IT-DiegoNeural', 'de-DE': 'de-DE-ConradNeural',
-  'ja-JP': 'ja-JP-KeitaNeural', 'ko-KR': 'ko-KR-InJoonNeural', 'zh-CN': 'zh-CN-YunxiNeural',
-  'ru-RU': 'ru-RU-DmitryNeural', 'nl-NL': 'nl-NL-MaartenNeural'
-};
+const limpaTexto = t => String(t || '').replace(/\[\[lang:[^\]]*\]\]/g, '').replace(/[*_#`>]/g, '')
+  .replace(/ma[iî]tre/gi, 'metre').replace(/\s+/g, ' ').trim().slice(0, MAX_CHARS);
 
-function normalizaLang(l) {
-  l = String(l || 'pt-BR').replace('_', '-').trim();
-  if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(l)) return 'pt-BR';
-  const [a, b] = l.split('-');
-  return b ? a.toLowerCase() + '-' + (b.length === 2 ? b.toUpperCase() : b) : (LANG_PADRAO[a.toLowerCase()] || a.toLowerCase());
-}
-function escolheVoz(lang) {
-  if (/^pt/i.test(lang)) return 'pt-BR-AntonioNeural'; /* português: sempre a mesma voz */
-  if (VOZES[lang]) return VOZES[lang];
-  const padrao = LANG_PADRAO[lang.split('-')[0]];
-  return (padrao && VOZES[padrao]) || null;
-}
-function limpaTexto(t) {
-  return String(t || '').replace(/\[\[lang:[^\]]*\]\]/g, '').replace(/[*_#`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_CHARS);
-}
-const xmlEscape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-
-/* Uma conexão pronta por voz, mantida em memória entre chamadas (elimina o atraso de abrir o WebSocket). */
-const conexoes = new Map();
-function conexao(voz) {
-  let c = conexoes.get(voz);
-  if (!c) {
-    const tts = new MsEdgeTTS({ connectionTimeoutMs: 6000, synthesisTimeoutMs: TIMEOUT_MS });
-    c = { tts, pronta: tts.setMetadata(voz, FORMATO) };
-    c.pronta.catch(() => descarta(voz, c));
-    conexoes.set(voz, c);
-  }
-  return c;
-}
-function descarta(voz, c) {
-  if (conexoes.get(voz) === c) conexoes.delete(voz);
-  try { c.tts.close(); } catch (e) {}
-}
-
-function sintetizaCom(voz, texto, limite) {
-  return new Promise(async (resolve, reject) => {
-    const c = conexao(voz);
-    c.usada = (c.usada || 0) + 1;
-    let timer = null, fechado = false;
-    const fim = (fn, v) => { if (fechado) return; fechado = true; clearTimeout(timer); fn(v); };
-    timer = setTimeout(() => { descarta(voz, c); fim(reject, new Error('timeout')); }, limite || TIMEOUT_MS);
-    try {
-      await c.pronta;
-      const { audioStream } = c.tts.toStream(xmlEscape(texto), { rate: RITMO, volume: VOLUME });
-      const partes = [];
-      audioStream.on('data', d => partes.push(d));
-      audioStream.on('error', e => { descarta(voz, c); fim(reject, e); });
-      audioStream.on('close', () => { const buf = Buffer.concat(partes); buf.length ? fim(resolve, buf) : (descarta(voz, c), fim(reject, new Error('audio_vazio'))); });
-    } catch (e) { descarta(voz, c); fim(reject, e); }
+async function sintetiza(texto) {
+  const chave = process.env.ELEVENLABS_API_KEY, voz = process.env.ELEVENLABS_VOICE_ID || VOZ_PADRAO;
+  if (!chave) return { status: 500, erro: 'sem_chave' };
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voz)}?output_format=mp3_44100_128`, {
+    method: 'POST', signal: AbortSignal.timeout(8500),
+    headers: { 'xi-api-key': chave, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: texto, model_id: MODELO })
   });
-}
-/* Uma síntese por vez em cada voz (duas ao mesmo tempo na mesma conexão embaralham ou travam o áudio) e,
-   se falhar, uma nova tentativa com conexão limpa, para a voz não cair no navegador no meio da conversa. */
-const filas = new Map();
-function sintetiza(voz, texto) {
-  const tenta = async () => {
-    const t0 = Date.now();
-    try { return await sintetizaCom(voz, texto, TIMEOUT_MS); }
-    catch (e) {
-      const c = conexoes.get(voz); if (c) descarta(voz, c);
-      const resta = ORCAMENTO_MS - (Date.now() - t0);
-      if (resta < 2500) throw e;
-      return await sintetizaCom(voz, texto, Math.min(TIMEOUT_MS, resta));
-    }
-  };
-  const ant = filas.get(voz) || Promise.resolve();
-  const p = ant.then(tenta, tenta);
-  filas.set(voz, p.catch(() => {}));
-  return p;
-}
-
-/* O erro do WebSocket nem sempre é um Error: extrai o que houver (ex.: "Unexpected server response: 403"). */
-function motivo(e) {
-  if (!e) return 'desconhecido';
-  if (typeof e === 'string') return e.slice(0, 300);
-  const m = e.message || (e.error && e.error.message) || e.code;
-  if (m) return String(m).slice(0, 300);
-  try { return JSON.stringify(e).slice(0, 300); } catch (x) { return String(e).slice(0, 300); }
+  if (r.ok) return { status: 200, audio: Buffer.from(await r.arrayBuffer()).toString('base64') };
+  const detalhe = (await r.text()).slice(0, 300);
+  if (/quota/i.test(detalhe)) return { status: 429, erro: 'cota_esgotada', detalhe };
+  if (r.status === 402 || r.status === 404 || /voice_not_found|paid_plan/i.test(detalhe)) return { status: 424, erro: 'voz_indisponivel', detalhe };
+  return { status: 502, erro: 'tts_indisponivel', detalhe: r.status + ' ' + detalhe };
 }
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method !== 'POST') return res.status(405).json({ erro: 'metodo_invalido' });
+  if (req.method !== 'POST' && req.method !== 'GET') return res.status(405).json({ erro: 'metodo_invalido' });
   const origem = req.headers && req.headers.origin;
   if (origem) { try { if (new URL(origem).host !== req.headers.host) return res.status(403).json({ erro: 'origem_invalida' }); } catch (e) { return res.status(403).json({ erro: 'origem_invalida' }); } }
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
-  body = body || {};
-  const texto = limpaTexto(body.texto), lang = normalizaLang(body.lang);
+  const texto = req.method === 'GET' ? 'Oi' : limpaTexto(body && body.texto);
   if (!texto) return res.status(400).json({ erro: 'sem_texto' });
-  const voz = escolheVoz(lang);
-  if (!voz) return res.status(404).json({ erro: 'sem_voz_para_idioma', lang });
-  const t0 = Date.now();
   try {
-    const buf = await sintetiza(voz, texto);
-    return res.status(200).json({ audioContent: buf.toString('base64'), ms: Date.now() - t0 });
+    const s = await sintetiza(texto);
+    if (req.method === 'GET') return res.status(200).json({ voz_ok: s.status === 200, erro: s.erro, detalhe: s.detalhe });
+    if (s.status === 200) return res.status(200).json({ audioContent: s.audio });
+    console.error('[CAIRO tts]', s.erro, s.detalhe);
+    return res.status(s.status).json({ erro: s.erro, detalhe: s.detalhe });
   } catch (e) {
-    const detalhe = motivo(e);
-    console.error('[CAIRO tts] falhou', voz, detalhe);
-    return res.status(502).json({ erro: 'tts_indisponivel', detalhe, voz });
+    return res.status(502).json({ erro: 'tts_indisponivel', detalhe: String(e.message).slice(0, 200) });
   }
 }
