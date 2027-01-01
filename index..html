@@ -27196,23 +27196,13 @@ function botao(){
   var v=$('#cc-topo-fixo-cliente');if(!v||$('#cairo-bt'))return;css();
   var b=document.createElement('button');b.id='cairo-bt';b.type='button';b.textContent='🤖 CAIRO · Assistente de Cardápio';b.onclick=abrir;v.after(b);encaixa();
 }
-/* tela do cliente, na ordem: CAIRO → 5 abas do cardápio → 4 abas (Cardápio, Meu Pedido, Minha Conta, Avaliação) → promoções */
+/* tela do cliente: CAIRO → 5 abas do cardápio → promoções; as 4 abas ficam presas no rodapé */
 function encaixa(){
-  var b=$('#cairo-bt'),n=$('#cc-nav-publica');if(!b||!n)return;
+  var b=$('#cairo-bt');if(!b)return;
   var cheio=document.body.classList.contains('cc-cardapio-full');
-  var w=$('#cc-cat-nav-wrap'),cat=$('#cat-nav'),ad=$('#cc-ads-banner'),h=n.offsetHeight;
   if(b.style.display!==(cheio?'none':''))b.style.display=cheio?'none':'';
-  var sec=$('#conteudo-secao-mesa');
-  [[sec,'margin-top','-24px'],[sec,'padding-top','4px'],[w,'margin-top','0px']].forEach(function(x){if(x[0]&&x[0].style.getPropertyValue(x[1])!==x[2])x[0].style.setProperty(x[1],x[2],'important')});
-  var temCat=!!(w&&cat&&cat.offsetHeight&&w.style.display!=='none');
-  var alvo=temCat?cat:b,r=alvo.getBoundingClientRect();
-  var cabe=!cheio&&h&&r.width&&r.bottom+window.scrollY+h+2<=window.innerHeight;
-  b.style.marginBottom=(cabe&&!temCat)?(h+22)+'px':'0px';
-  if(ad){if(cabe&&temCat)ad.style.setProperty('margin-top',(h+6)+'px','important');else ad.style.removeProperty('margin-top')}
-  r=alvo.getBoundingClientRect();
-  if(cabe&&r.bottom>0){
-    n.style.setProperty('top',Math.round(r.bottom+2)+'px','important');n.style.setProperty('bottom','auto','important');
-  }else{n.style.removeProperty('top');n.style.removeProperty('bottom')}
+  var n=$('#cc-nav-publica'),w=$('#cc-cat-nav-wrap'),ad=$('#cc-ads-banner'),sec=$('#conteudo-secao-mesa');
+  [[sec,'margin-top','-24px'],[sec,'padding-top','4px'],[w,'margin-top','0px'],[ad,'margin-top','4px'],[n,'bottom','0px']].forEach(function(x){if(x[0]&&x[0].style.getPropertyValue(x[1])!==x[2])x[0].style.setProperty(x[1],x[2],'important')});
 }
 window.addEventListener('scroll',encaixa,{capture:true,passive:true});
 window.addEventListener('resize',encaixa);
