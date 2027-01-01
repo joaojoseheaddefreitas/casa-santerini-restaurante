@@ -27164,11 +27164,10 @@ function contexto(){
 
 /* ── interface: só um botão flutuante de voz; o cardápio fica sempre visível ── */
 function css(){if($('#cairo-css'))return;var s=document.createElement('style');s.id='cairo-css';s.textContent=
-'#cairo-bt{position:fixed;left:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:9990;width:54px;height:54px;border-radius:50%;border:2px solid #c9a227;background:#0f2340;color:#f3d675;font-size:1.35rem;box-shadow:0 4px 14px #0006;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:3px}'+
-'#cairo-bt i{display:none;width:4px;height:18px;border-radius:2px;background:#f3d675;animation:cj-onda .8s ease-in-out infinite}#cairo-bt i:nth-of-type(2){animation-delay:.15s}#cairo-bt i:nth-of-type(3){animation-delay:.3s}'+
-'#cairo-bt[data-s=falando] span{display:none}#cairo-bt[data-s=falando] i{display:block}'+
-'#cairo-bt[data-s=ouvindo]{background:#dc2626;color:#fff;animation:cj-pulso 1.4s infinite}#cairo-bt[data-s=pensando]{animation:cj-pisca .9s infinite}'+
-'@keyframes cj-onda{50%{height:6px}}@keyframes cj-pulso{0%{box-shadow:0 0 0 0 #dc262699}100%{box-shadow:0 0 0 14px #dc262600}}@keyframes cj-pisca{50%{opacity:.5}}'+
+'#cairo-bt{position:fixed;left:8px;right:8px;margin:0 auto;max-width:544px;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:9990;display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:16px;border:2px solid #c9a227;background:#0f2340;color:#fff;text-align:left;box-shadow:0 4px 14px #0006;cursor:pointer;font-family:system-ui,Arial,sans-serif}'+
+'#cairo-bt span{font-size:1.5rem}#cairo-bt b{display:block;color:#f3d675;font-size:.86rem}#cairo-bt small{display:block;font-size:.78rem;line-height:1.25}'+
+'#cairo-bt[data-s=ouvindo]{border-color:#dc2626;animation:cj-pulso 1.4s infinite}'+
+'@keyframes cj-pulso{0%{box-shadow:0 0 0 0 #dc262699}100%{box-shadow:0 0 0 12px #dc262600}}body.cj-on{padding-bottom:150px}'+
 '#cj-av,#cj-ac{position:fixed;left:14px;z-index:9990;max-width:min(300px,calc(100vw - 90px));font:600 .82rem system-ui,Arial,sans-serif}'+
 '#cj-av{bottom:calc(146px + env(safe-area-inset-bottom,0px));background:#0f2340;color:#fff;border-radius:12px;padding:8px 12px}#cj-av:empty{display:none}'+
 '#cj-ac{bottom:calc(196px + env(safe-area-inset-bottom,0px))}#cj-ac button{padding:10px 14px;border:0;border-radius:12px;background:#15803d;color:#fff;font-weight:800}';
@@ -27177,8 +27176,8 @@ document.head.appendChild(s)}
 function botao(){
   var v=$('#cc-topo-fixo-cliente');if(!v||$('#cairo-bt'))return;css();
   var box=document.createElement('div');box.id='cairo-box';
-  box.innerHTML='<div id="cj-ac"></div><div id="cj-av" role="status"></div><button type="button" id="cairo-bt" aria-label="Falar com o CAIRO"><span>🎙️</span><i></i><i></i><i></i></button>';
-  v.after(box);$('#cairo-bt').onclick=toque;
+  box.innerHTML='<div id="cj-ac"></div><div id="cj-av" role="status"></div><button type="button" id="cairo-bt" data-s=""><span>🤵</span><div><b>CAIRO · Atendente virtual</b><small id="cj-tx">Toque aqui: eu explico o cardápio e anoto o seu pedido por voz.</small></div></button>';
+  v.after(box);document.body.classList.add('cj-on');$('#cairo-bt').onclick=toque;
 }
 /* avisos curtos (erro, pedido enviado); nada de balões nem histórico na tela */
 var avT=null;
@@ -27199,7 +27198,21 @@ function abrir(){
   /* apresentação só na primeira vez; com pedido na mesa, vai direto ao ponto */
   if(!hist.length&&!jaPediu())saudacao();else mic();
 }
-setInterval(function(){var b=$('#cairo-bt');if(b)b.setAttribute('data-s',!aberto?'':falando?'falando':ocupado?'pensando':ouvindo?'ouvindo':'')},200);
+/* o som só é liberado após um toque: no 1º toque em qualquer lugar o CAIRO se apresenta sozinho */
+var jaSeApresentou=false;
+document.addEventListener('click',function(e){
+  var b=$('#cairo-bt');
+  if(jaSeApresentou||aberto||!b||!b.getClientRects().length)return;
+  jaSeApresentou=true;
+  if(hist.length||jaPediu()||(e.target.closest&&e.target.closest('#cairo-box')))return;
+  abrir();
+},true);
+setInterval(function(){
+  var b=$('#cairo-bt'),x=$('#cj-tx');if(!b||!x)return;
+  var e=!aberto?'':falando?'falando':ocupado?'pensando':ouvindo?'ouvindo':'pronto';
+  var txt={'':'Toque aqui: eu explico o cardápio e anoto o seu pedido por voz.',falando:'Estou falando. Toque para interromper.',pensando:'Só um instante…',ouvindo:'Pode falar, estou ouvindo. Toque para encerrar.',pronto:SR?'Um instante…':'Neste navegador eu só consigo falar, não ouvir.'}[e];
+  b.setAttribute('data-s',e);if(x.textContent!==txt)x.textContent=txt;
+},200);
 function whats(resumo){
   var c=cfgG(),n=String(c.whatsapp||c.telefone||'').replace(/\D/g,'');
   if(!n){msg('e','O WhatsApp do restaurante ainda não está cadastrado.');return}
@@ -27228,7 +27241,7 @@ function executa(bruto){
   return true;
 }
 function saudacao(){
-  var h=new Date().getHours(),t=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'! Que bom receber vocês. Eu sou o CAIRO, e vou cuidar da mesa junto com a equipe. O cardápio aqui no celular é uma mão na roda: o pedido vai direto para a cozinha, vocês acompanham até ficar pronto, a conta vai somando na hora e dá para pagar por ele mesmo.\n\nAli embaixo, em Cardápio vocês escolhem, em Meu Pedido acompanham o preparo, em Minha Conta veem o total e em Avaliação contam o que acharam.\n\nSe preferirem o cardápio de papel, é só tocar na campainha, ou me pedir por aqui. Fiquem à vontade para olhar. Se quiserem, eu conto os pratos do dia e as especialidades da casa.';
+  var h=new Date().getHours(),t=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'! Eu sou o CAIRO, seu atendente aqui na mesa. Pode me perguntar o que quiser sobre o cardápio, que eu ajudo vocês a escolher.';
   hist.push({role:'assistant',content:t});salva();lang='pt-BR';
   var f=novaFala();f.add(t);f.fecha(); /* fala a apresentação e depois ouve */
 }
@@ -27423,11 +27436,10 @@ function endpoint(){return '/api/cairo-santerini'}
 async function enviar(txt){
   txt=String(txt||'').trim();if(!txt||ocupado)return;
   destrava();$('#cj-ac').innerHTML='';var inp=$('#cj-in');if(inp){inp.value='';inp.blur()}conversa=!!SR;calaVoz();paraMic();var meu=++turno;tPergunta=Date.now();tIA=0;estado('Pensando…');
-  var rot=escolha(txt);
+  var rot=escolha(txt)==='normal'?'normal':'';
   msg('u',txt);hist.push({role:'user',content:txt});salva();
   if(rot){lang='pt-BR';
-    if(rot==='digital')diz(T_DIGITAL);
-    else chamaEquipe().then(function(ok){diz(ok?T_NORMAL:'Claro! Só que não consegui chamar o atendente daqui. Toquem na campainha, por favor.')});
+    chamaEquipe().then(function(ok){diz(ok?T_NORMAL:'Claro! Só que não consegui chamar o atendente daqui. Toquem na campainha, por favor.')});
     return}
   ocupado=true;setTimeout(function(){if(meu===turno&&conversa&&aberto)mic()},250);
   var esp=parcial=null,f=null,bruto='',dito=0,to=null;
