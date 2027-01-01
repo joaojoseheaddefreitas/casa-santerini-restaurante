@@ -27164,11 +27164,11 @@ function contexto(){
 
 /* ── interface ── */
 function css(){if($('#cairo-css'))return;var s=document.createElement('style');s.id='cairo-css';s.textContent=
-'html body.cc-modo-cliente #view-mesa-cliente #cc-ads-banner#cc-ads-banner{display:block!important;position:relative!important;height:clamp(170px,25vh,230px)!important;width:calc(100% - 12px)!important;max-width:896px!important;margin:18px auto 0!important;border-radius:20px!important;overflow:hidden!important;background:#0f2340!important}'+
-'#cc-ads-banner.cj-some+#cairo-bt,#cc-topo-fixo-cliente+#cairo-bt{margin-top:18px}'+
-'html body #view-mesa-cliente #cc-ads-banner#cc-ads-banner.cj-some{display:none!important}'+
+'#cc-topo-fixo-cliente+#cairo-bt{margin-top:18px}'+
 'html body.cc-modo-cliente #view-mesa-cliente #conteudo-secao-mesa{margin-top:0!important;padding-top:4px!important}'+
 'html body.cc-modo-cliente #view-mesa-cliente #cc-cat-nav-wrap{margin-top:0!important}'+
+'html body.cc-modo-cliente #view-mesa-cliente #cat-nav{padding-top:0!important;padding-bottom:0!important;margin:0!important}'+
+'html body.cc-modo-cliente #view-mesa-cliente #cc-cat-nav-wrap .sw-wrap{margin:0!important;padding-top:0!important}'+
 '#cairo-bt{display:block;width:calc(100% - 24px);max-width:560px;margin:4px auto 0;position:relative;z-index:21;padding:13px;border-radius:30px;background:#0f2340;color:#f3d675;border:2px solid #c9a227;font-weight:900;font-size:1rem;cursor:pointer}'+
 '#cj-ac{display:flex;flex-direction:column;gap:6px;padding:6px 10px 0}#cj-ac button{padding:12px;border:0;border-radius:12px;background:#15803d;color:#fff;font-weight:800;cursor:pointer}'+
 '#cairo-m .cj{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px)}'+
@@ -27196,25 +27196,13 @@ function botao(){
   var v=$('#cc-topo-fixo-cliente');if(!v||$('#cairo-bt'))return;css();
   var b=document.createElement('button');b.id='cairo-bt';b.type='button';b.textContent='🤖 CAIRO · Assistente de Cardápio';b.onclick=abrir;v.after(b);encaixa();
 }
-/* tela do cliente: painel rotativo → botão do CAIRO → 5 abas, encostados */
+/* tela do cliente: CAIRO → 5 abas do cardápio → promoções; as 4 abas ficam presas no rodapé */
 function encaixa(){
-  var b=$('#cairo-bt'),n=$('#cc-nav-publica');if(!b||!n)return;
+  var b=$('#cairo-bt');if(!b)return;
   var cheio=document.body.classList.contains('cc-cardapio-full');
-  var ad=$('#cc-ads-banner'),w=$('#cc-cat-nav-wrap');
-  if(ad&&w){
-    if(ad.nextElementSibling!==b)b.parentNode.insertBefore(ad,b);
-    var some=cheio||w.style.display==='none';
-    if(ad.classList.contains('cj-some')!==some)ad.classList.toggle('cj-some',some);
-  }
   if(b.style.display!==(cheio?'none':''))b.style.display=cheio?'none':'';
-  var r=b.getBoundingClientRect(),h=n.offsetHeight;
-  if(!cheio&&r.width&&h&&r.bottom>0&&r.bottom+h<=window.innerHeight){
-    n.style.setProperty('top',Math.round(r.bottom+2)+'px','important');n.style.setProperty('bottom','auto','important');
-    b.style.marginBottom=(h+(ad&&!ad.classList.contains('cj-some')?4:22))+'px';
-  }else{
-    n.style.removeProperty('top');n.style.removeProperty('bottom');
-    if(!r.width||cheio||!h)b.style.marginBottom='0px';
-  }
+  var n=$('#cc-nav-publica'),w=$('#cc-cat-nav-wrap'),ad=$('#cc-ads-banner'),sec=$('#conteudo-secao-mesa');
+  [[sec,'margin-top','-24px'],[sec,'padding-top','4px'],[w,'margin-top','0px'],[ad,'margin-top','4px'],[n,'bottom','0px']].forEach(function(x){if(x[0]&&x[0].style.getPropertyValue(x[1])!==x[2])x[0].style.setProperty(x[1],x[2],'important')});
 }
 window.addEventListener('scroll',encaixa,{capture:true,passive:true});
 window.addEventListener('resize',encaixa);
