@@ -27202,7 +27202,7 @@ function encaixa(){
   var cheio=document.body.classList.contains('cc-cardapio-full');
   if(b.style.display!==(cheio?'none':''))b.style.display=cheio?'none':'';
   var n=$('#cc-nav-publica'),w=$('#cc-cat-nav-wrap'),ad=$('#cc-ads-banner'),sec=$('#conteudo-secao-mesa');
-  [[sec,'margin-top','-24px'],[sec,'padding-top','4px'],[w,'margin-top','0px'],[ad,'margin-top','4px'],[n,'bottom','0px']].forEach(function(x){if(x[0]&&x[0].style.getPropertyValue(x[1])!==x[2])x[0].style.setProperty(x[1],x[2],'important')});
+  [[sec,'margin-top','-24px'],[sec,'padding-top','4px'],[w,'margin-top','0px'],[ad,'margin-top','4px'],[n,'bottom','0px'],[$('#cc-slot-busca-cardapio'),'margin-top','-7px']].forEach(function(x){if(x[0]&&x[0].style.getPropertyValue(x[1])!==x[2])x[0].style.setProperty(x[1],x[2],'important')});
 }
 window.addEventListener('scroll',encaixa,{capture:true,passive:true});
 window.addEventListener('resize',encaixa);
